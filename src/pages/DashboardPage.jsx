@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { db } from "../firebase";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
+import { formatIndoDate } from "../utils/dateFormatter";
+import { askConfirm } from "../utils/confirmDialog";
+import { notifyEdit } from "../utils/notification";
 
 const INDO_DAY_NAMES = [
   "Minggu",
@@ -263,8 +266,16 @@ export default function DashboardPage({
   })();
 
   // Handle Ubah Target War Room
-  const handleSaveWarRoom = (e) => {
+  const handleSaveWarRoom = async (e) => {
     e.preventDefault();
+    const confirmed = await askConfirm({
+      title: "Perbarui Target War Room?",
+      message: `Simpan target ${editUniv.trim() || "Universitas Impian"} (${editMajor.trim() || "Program Studi Pilihan"})?`,
+      confirmText: "Ya, Simpan Target",
+      variant: "edit",
+    });
+    if (!confirmed) return;
+
     if (setWarRoomConfig) {
       setWarRoomConfig({
         targetUniv: editUniv.trim() || "Universitas Impian",
@@ -274,6 +285,7 @@ export default function DashboardPage({
       });
     }
     setIsEditWarRoomOpen(false);
+    notifyEdit("Target War Room & skor impian berhasil diperbarui!", "Target Diperbarui ✏️");
   };
 
   // Kalkulasi To-Do Selesai
@@ -656,7 +668,7 @@ export default function DashboardPage({
                       <div className="doc-info">
                         <span className="doc-name">{to.title}</span>
                         <span className="doc-meta">
-                          {to.date || "Baru saja"} • Skor Rata-rata: <strong>{to.averageScore || 0} pts</strong>
+                          {formatIndoDate(to.date)} • Skor Rata-rata: <strong>{to.averageScore || 0} pts</strong>
                         </span>
                       </div>
                       <span className={`doc-status-pill ${(to.averageScore || 0) >= (warRoomConfig.targetScore || 700) ? "aktif" : "revisi"}`}>

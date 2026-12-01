@@ -1,31 +1,30 @@
 import { useState, useEffect } from "react";
 
 export default function NotificationToast() {
-  const [toasts, setToasts] = useState([]);
+  const [activeToast, setActiveToast] = useState(null);
 
   useEffect(() => {
     const handleNotification = (e) => {
       if (!e.detail) return;
-      const newToast = e.detail;
-
-      setToasts((prev) => [newToast, ...prev].slice(0, 5)); // Maksimal 5 toast sekaligus
+      // Maksimal 1 notifikasi aktif; notifikasi baru otomatis menggantikan yang lama
+      setActiveToast(e.detail);
     };
 
     window.addEventListener("app-notification", handleNotification);
     return () => window.removeEventListener("app-notification", handleNotification);
   }, []);
 
-  const handleDismiss = (id) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
-
-  if (toasts.length === 0) return null;
+  if (!activeToast) return null;
 
   return (
     <div className="clay-toast-portal" aria-live="polite">
-      {toasts.map((toast) => (
-        <ToastItem key={toast.id} toast={toast} onDismiss={() => handleDismiss(toast.id)} />
-      ))}
+      <ToastItem
+        key={activeToast.id}
+        toast={activeToast}
+        onDismiss={() =>
+          setActiveToast((curr) => (curr && curr.id === activeToast.id ? null : curr))
+        }
+      />
     </div>
   );
 }
@@ -36,19 +35,19 @@ function ToastItem({ toast, onDismiss }) {
   useEffect(() => {
     const timer = setTimeout(() => {
       triggerDismiss();
-    }, toast.duration || 4200);
+    }, toast.duration || 3800);
 
     return () => clearTimeout(timer);
-  }, [toast.duration]);
+  }, [toast.id, toast.duration]);
 
   const triggerDismiss = () => {
     setIsExiting(true);
     setTimeout(() => {
       onDismiss();
-    }, 320); // Tunggu animasi exit selesai
+    }, 280);
   };
 
-  // Status Icons & Theme Styling
+  // Status Icons & Theme Styling disesuaikan per action
   const statusMeta = {
     success: {
       icon: (
@@ -56,9 +55,42 @@ function ToastItem({ toast, onDismiss }) {
           <polyline points="20 6 9 17 4 12" />
         </svg>
       ),
-      badgeText: "SUCCESS",
+      badgeText: "TERSIMPAN",
       themeClass: "toast-theme-success",
-      accentEmoji: "🌸",
+      accentEmoji: "✨",
+    },
+    edit: {
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+        </svg>
+      ),
+      badgeText: "DIPERBARUI",
+      themeClass: "toast-theme-edit",
+      accentEmoji: "✏️",
+    },
+    delete: {
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="3 6 5 6 21 6" />
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+        </svg>
+      ),
+      badgeText: "TERHAPUS",
+      themeClass: "toast-theme-delete",
+      accentEmoji: "🗑️",
+    },
+    reset: {
+      icon: (
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="23 4 23 10 17 10" />
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+        </svg>
+      ),
+      badgeText: "DIRESET",
+      themeClass: "toast-theme-warning",
+      accentEmoji: "🔄",
     },
     error: {
       icon: (
@@ -80,7 +112,7 @@ function ToastItem({ toast, onDismiss }) {
           <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
       ),
-      badgeText: "WARNING",
+      badgeText: "PERHATIAN",
       themeClass: "toast-theme-warning",
       accentEmoji: "⚠️",
     },
@@ -98,45 +130,41 @@ function ToastItem({ toast, onDismiss }) {
     },
   };
 
-  const currentMeta = statusMeta[toast.type] || statusMeta.info;
+  const meta = statusMeta[toast.type] || statusMeta.info;
 
   return (
     <div
-      className={`clay-toast-card ${currentMeta.themeClass} ${isExiting ? "toast-exit" : "toast-enter"}`}
+      className={`clay-toast-card ${meta.themeClass} ${isExiting ? "toast-exit" : "toast-enter"}`}
       role="alert"
     >
-      <div className="clay-toast-glow" />
-
-      {/* Kolom Kiri: Icon Status 3D Bubble */}
       <div className="clay-toast-icon-wrap">
-        <span className="toast-icon-svg">{currentMeta.icon}</span>
-        <span className="toast-emoji-badge">{currentMeta.accentEmoji}</span>
+        {meta.icon}
+        <span className="toast-emoji-badge">{meta.accentEmoji}</span>
       </div>
 
-      {/* Konten Notifikasi */}
       <div className="clay-toast-content">
         <div className="clay-toast-header-row">
-          <span className="toast-status-badge">{currentMeta.badgeText}</span>
-          <h5 className="clay-toast-title">{toast.title}</h5>
+          <span className="toast-status-badge">{meta.badgeText}</span>
+          <h4 className="clay-toast-title">{toast.title}</h4>
         </div>
         {toast.message && <p className="clay-toast-message">{toast.message}</p>}
       </div>
 
-      {/* Tombol Tutup Silang */}
       <button
         type="button"
         className="clay-toast-close-btn"
         onClick={triggerDismiss}
-        title="Tutup Notifikasi"
+        aria-label="Tutup Notifikasi"
+        title="Tutup"
       >
         ✕
       </button>
 
-      {/* Progress Bar Durasi Berjalan */}
+      {/* Progress Bar Countdown */}
       <div className="clay-toast-progress-track">
         <div
           className="clay-toast-progress-bar"
-          style={{ animationDuration: `${toast.duration || 4200}ms` }}
+          style={{ animationDuration: `${toast.duration || 3800}ms` }}
         />
       </div>
     </div>

@@ -1,4 +1,10 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import {
+  getDailyHeaderNotifications,
+  clearDailyHeaderNotifications,
+  markAllDailyHeaderNotificationsRead,
+} from "../utils/notification";
+import { formatIndoDate } from "../utils/dateFormatter";
 
 const PAGE_META = {
   dashboard: {
@@ -137,12 +143,42 @@ export default function Header({
   schedules = [],
   stickyNotes = [],
   savings = [],
+  tryouts = [],
+  utbkSyllabus = [],
+  collegeSyllabus = [],
+  todoViewMode = "kanban",
+  onChangeTodoViewMode,
   onNavigate,
 }) {
   const [showNotifications, setShowNotifications] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState("all");
+  const [gpaCourses, setGpaCourses] = useState(() => {
+    try {
+      const saved = localStorage.getItem("gpa_courses");
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    const syncGpa = () => {
+      try {
+        const saved = localStorage.getItem("gpa_courses");
+        setGpaCourses(saved ? JSON.parse(saved) : []);
+      } catch {
+        setGpaCourses([]);
+      }
+    };
+    window.addEventListener("academic-data-updated", syncGpa);
+    window.addEventListener("storage", syncGpa);
+    return () => {
+      window.removeEventListener("academic-data-updated", syncGpa);
+      window.removeEventListener("storage", syncGpa);
+    };
+  }, []);
 
   const searchInputRef = useRef(null);
   const searchWrapperRef = useRef(null);
@@ -186,6 +222,7 @@ export default function Header({
         all: [],
         todos: [],
         schedules: [],
+        academic: [],
         finance: [],
         notes: [],
         savings: [],
@@ -306,9 +343,95 @@ export default function Header({
         targetMenu: "finance",
       }));
 
+    // 6. Data Halaman Akademik (Silabus Materi, Skor Try Out, & Mata Kuliah IPK)
+    const matchedAcademic = [];
+
+    // 6a. Silabus UTBK & Kuliah
+    const allSyllabusSources = [
+      ...(utbkSyllabus || []).map((s) => ({ ...s, track: "UTBK SNBT" })),
+      ...(collegeSyllabus || []).map((s) => ({ ...s, track: "Kuliah & Praktikum" })),
+    ];
+    allSyllabusSources.forEach((sub, sIdx) => {
+      const subMatches = sub.subtest?.toLowerCase().includes(q);
+      if (subMatches) {
+        matchedAcademic.push({
+          id: `acad_sub_${sIdx}_${sub.subtest}`,
+          type: "academic",
+          categoryLabel: "Akademik - Silabus",
+          icon: sub.icon || "📚",
+          title: sub.subtest,
+          badge: "Silabus",
+          badgeClass: "badge-academic-syllabus",
+          meta: `Kategori Silabus ${sub.track} • ${(sub.chapters || []).length} Bab Materi`,
+          targetMenu: "akademik",
+          targetTab: "syllabus",
+        });
+      }
+      (sub.chapters || []).forEach((ch) => {
+        if (ch.name?.toLowerCase().includes(q) || subMatches) {
+          matchedAcademic.push({
+            id: `acad_ch_${ch.id}`,
+            type: "academic",
+            categoryLabel: "Akademik - Materi",
+            icon: "📖",
+            title: ch.name,
+            badge: "Silabus",
+            badgeClass: "badge-academic-syllabus",
+            meta: `${sub.track} • ${sub.subtest}`,
+            targetMenu: "akademik",
+            targetTab: "syllabus",
+          });
+        }
+      });
+    });
+
+    // 6b. Riwayat Try Out
+    (tryouts || []).forEach((to) => {
+      const matchTitle = to.title?.toLowerCase().includes(q);
+      const matchDate = to.date?.toLowerCase().includes(q) || formatIndoDate(to.date).toLowerCase().includes(q);
+      const matchScore = String(to.averageScore || "").includes(q);
+      if (matchTitle || matchDate || matchScore || "tryout try out skor utbk".includes(q)) {
+        matchedAcademic.push({
+          id: `acad_to_${to.id}`,
+          type: "academic",
+          categoryLabel: "Akademik - Try Out",
+          icon: "📈",
+          title: to.title,
+          badge: "Try Out",
+          badgeClass: "badge-academic-tryout",
+          meta: `Skor Rata-Rata: ${to.averageScore || 0} pts • 📅 ${formatIndoDate(to.date)}`,
+          targetMenu: "akademik",
+          targetTab: "tryout",
+        });
+      }
+    });
+
+    // 6c. Mata Kuliah Simulator IPK
+    (gpaCourses || []).forEach((c) => {
+      if (
+        c.name?.toLowerCase().includes(q) ||
+        c.grade?.toLowerCase().includes(q) ||
+        "ipk sks simulator matkul".includes(q)
+      ) {
+        matchedAcademic.push({
+          id: `acad_gpa_${c.id}`,
+          type: "academic",
+          categoryLabel: "Akademik - Simulator IPK",
+          icon: "🎓",
+          title: c.name,
+          badge: `Nilai ${c.grade}`,
+          badgeClass: "badge-academic-gpa",
+          meta: `Bobot: ${c.sks} SKS • Target Nilai: ${c.grade}`,
+          targetMenu: "akademik",
+          targetTab: "gpa",
+        });
+      }
+    });
+
     const all = [
       ...matchedTodos,
       ...matchedSchedules,
+      ...matchedAcademic,
       ...matchedFinance,
       ...matchedNotes,
       ...matchedSavings,
@@ -318,17 +441,19 @@ export default function Header({
       all,
       todos: matchedTodos,
       schedules: matchedSchedules,
+      academic: matchedAcademic,
       finance: matchedFinance,
       notes: matchedNotes,
       savings: matchedSavings,
       total: all.length,
     };
-  }, [searchQuery, todos, schedules, financeRecords, stickyNotes, savings]);
+  }, [searchQuery, todos, schedules, tryouts, utbkSyllabus, collegeSyllabus, gpaCourses, financeRecords, stickyNotes, savings]);
 
   const displayedResults = useMemo(() => {
     if (activeFilter === "all") return searchResults.all;
     if (activeFilter === "todos") return searchResults.todos;
     if (activeFilter === "schedules") return searchResults.schedules;
+    if (activeFilter === "academic") return searchResults.academic;
     if (activeFilter === "finance") return searchResults.finance;
     if (activeFilter === "notes") return searchResults.notes;
     if (activeFilter === "savings") return searchResults.savings;
@@ -336,6 +461,12 @@ export default function Header({
   }, [searchResults, activeFilter]);
 
   const handleSelectResult = (item) => {
+    if (item.targetTab) {
+      localStorage.setItem("academic_active_tab", item.targetTab);
+      window.dispatchEvent(
+        new CustomEvent("academic-tab-switch", { detail: item.targetTab }),
+      );
+    }
     if (onNavigate) {
       onNavigate(item.targetMenu);
     }
@@ -348,26 +479,111 @@ export default function Header({
     searchInputRef.current?.focus();
   };
 
-  const notifications = [
-    {
-      id: 1,
-      title: "Deadline Praktikum Fisika",
-      time: "Besok, 23:59",
-      type: "urgent",
-    },
-    {
-      id: 2,
-      title: "Jadwal Praktikum Jaringan Komputer",
-      time: "Selasa, 09:00",
-      type: "info",
-    },
-    {
-      id: 3,
-      title: "Sisa saldo kantong utama di bawah Rp 1.000.000",
-      time: "Kemarin",
-      type: "warning",
-    },
-  ];
+  const [dailyActivityNotifs, setDailyActivityNotifs] = useState(() =>
+    getDailyHeaderNotifications(),
+  );
+  const [lastActiveDateKey, setLastActiveDateKey] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+  const notifWrapperRef = useRef(null);
+
+  // Sinkronkan notifikasi harian & auto-reset ketika tanggal berganti
+  useEffect(() => {
+    const syncDailyNotifs = () => {
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      if (todayKey !== lastActiveDateKey) {
+        setLastActiveDateKey(todayKey);
+      }
+      setDailyActivityNotifs(getDailyHeaderNotifications());
+    };
+
+    window.addEventListener("app-daily-notif-updated", syncDailyNotifs);
+    window.addEventListener("focus", syncDailyNotifs);
+    const interval = setInterval(syncDailyNotifs, 60000);
+
+    return () => {
+      window.removeEventListener("app-daily-notif-updated", syncDailyNotifs);
+      window.removeEventListener("focus", syncDailyNotifs);
+      clearInterval(interval);
+    };
+  }, [lastActiveDateKey]);
+
+  // Tutup popover notifikasi ketika klik di luar
+  useEffect(() => {
+    const handleOutsideNotif = (e) => {
+      if (notifWrapperRef.current && !notifWrapperRef.current.contains(e.target)) {
+        setShowNotifications(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideNotif);
+    return () => document.removeEventListener("mousedown", handleOutsideNotif);
+  }, []);
+
+  // Gabungkan pengingat nyata hari ini (Jadwal Hari Ini & Tugas Pending) + log aktivitas hari ini (Auto-reset per hari)
+  const notifications = useMemo(() => {
+    const todaySchedules = (schedules || [])
+      .filter((s) => s.date === lastActiveDateKey)
+      .map((s) => ({
+        id: `today_sched_${s.id}`,
+        title: `Jadwal Hari Ini: ${s.course}`,
+        message: `⏰ ${s.time || "-"} • 📍 ${s.room || "Ruang Kelas"}`,
+        time: formatIndoDate(lastActiveDateKey),
+        type: "info",
+        read: false,
+        targetMenu: "jadwal",
+      }));
+
+    const urgentPendingTodos = (todos || [])
+      .filter((t) => !t.done && (t.priority === "urgent" || (t.deadline || "").startsWith(lastActiveDateKey)))
+      .slice(0, 4)
+      .map((t) => ({
+        id: `today_todo_${t.id}`,
+        title: `Tugas Prioritas: ${t.title}`,
+        message: `🏷️ ${t.category || "Tugas"} • Tenggat: ${t.deadline || "Hari ini"}`,
+        time: "Aktif Hari Ini",
+        type: "urgent",
+        read: false,
+        targetMenu: "todolist",
+      }));
+
+    const mappedActivity = dailyActivityNotifs.map((n) => ({
+      id: n.id,
+      title: n.title,
+      message: n.message,
+      time: n.time,
+      type:
+        n.type === "delete" || n.type === "error"
+          ? "urgent"
+          : n.type === "warning" || n.type === "reset"
+            ? "warning"
+            : n.type === "success"
+              ? "success"
+              : "info",
+      read: Boolean(n.read),
+      targetMenu: null,
+    }));
+
+    return [...mappedActivity, ...urgentPendingTodos, ...todaySchedules];
+  }, [dailyActivityNotifs, schedules, todos, lastActiveDateKey]);
+
+  const unreadCount = useMemo(() => {
+    const unreadLogs = dailyActivityNotifs.filter((n) => !n.read).length;
+    const todayUrgent = (todos || []).filter(
+      (t) => !t.done && (t.priority === "urgent" || (t.deadline || "").startsWith(lastActiveDateKey)),
+    ).length;
+    const todayScheds = (schedules || []).filter((s) => s.date === lastActiveDateKey).length;
+    return unreadLogs + todayUrgent + todayScheds;
+  }, [dailyActivityNotifs, todos, schedules, lastActiveDateKey]);
+
+  const handleToggleNotifications = () => {
+    const nextState = !showNotifications;
+    setShowNotifications(nextState);
+    if (nextState) {
+      markAllDailyHeaderNotificationsRead();
+    }
+  };
 
   return (
     <header className="clay-global-header">
@@ -402,6 +618,38 @@ export default function Header({
       </div>
 
       <div className="global-header-actions">
+        {/* SWITCHER VIEW KANBAN / KALENDER KHUSUS DI HALAMAN TO DO LIST */}
+        {currentMenu === "todolist" && onChangeTodoViewMode && (
+          <div
+            className="header-view-switcher"
+            role="tablist"
+            aria-label="Tampilan To Do List"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={todoViewMode === "kanban"}
+              className={`header-view-switch-btn ${todoViewMode === "kanban" ? "active" : ""}`}
+              onClick={() => onChangeTodoViewMode("kanban")}
+              title="Tampilan Papan Kanban & Timer"
+            >
+              <span>📋</span>
+              <span className="view-switch-label">Kanban</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={todoViewMode === "calendar"}
+              className={`header-view-switch-btn ${todoViewMode === "calendar" ? "active" : ""}`}
+              onClick={() => onChangeTodoViewMode("calendar")}
+              title="Tampilan Kalender & Timeline Tugas"
+            >
+              <span>📅</span>
+              <span className="view-switch-label">Kalender</span>
+            </button>
+          </div>
+        )}
+
         {/* TOMBOL SIMPAN CLOUD MUNCUL KHUSUS DI HALAMAN LAPORAN */}
         {currentMenu === "laporan" && (
           <button
@@ -449,7 +697,7 @@ export default function Header({
             <input
               ref={searchInputRef}
               type="text"
-              placeholder="Cari kegiatan, tugas, catatan, kas..."
+              placeholder="Cari kegiatan, tugas, akademik, kas..."
               value={searchQuery}
               onFocus={() => setIsSearchOpen(true)}
               onChange={(e) => {
@@ -515,6 +763,15 @@ export default function Header({
                         🗓️ Jadwal ({searchResults.schedules.length})
                       </button>
                     )}
+                    {searchResults.academic.length > 0 && (
+                      <button
+                        type="button"
+                        className={`search-tab-pill ${activeFilter === "academic" ? "active" : ""}`}
+                        onClick={() => setActiveFilter("academic")}
+                      >
+                        🎓 Akademik ({searchResults.academic.length})
+                      </button>
+                    )}
                     {searchResults.finance.length > 0 && (
                       <button
                         type="button"
@@ -555,7 +812,7 @@ export default function Header({
                       Ketik apa saja untuk mencari data secara instan
                     </p>
                     <span className="search-prompt-sub">
-                      Mencari seluruh jadwal kegiatan/kelas, to-do list tugas, catatan memo, transaksi kas, dan tabungan.
+                      Mencari seluruh jadwal kegiatan/kelas, to-do list tugas, silabus & skor akademik, catatan memo, transaksi kas, dan tabungan.
                     </span>
                   </div>
                 ) : displayedResults.length > 0 ? (
@@ -604,12 +861,12 @@ export default function Header({
           )}
         </div>
 
-        {/* Button Notifikasi */}
-        <div className="notif-wrapper">
+        {/* Button Notifikasi Real Harian (Auto Reset Tiap Hari) */}
+        <div className="notif-wrapper" ref={notifWrapperRef}>
           <button
             className="clay-btn-header-icon"
-            onClick={() => setShowNotifications(!showNotifications)}
-            title="Pemberitahuan"
+            onClick={handleToggleNotifications}
+            title="Pemberitahuan Hari Ini"
           >
             <svg
               width="18"
@@ -624,29 +881,60 @@ export default function Header({
               <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
               <path d="M13.73 21a2 2 0 0 1-3.46 0" />
             </svg>
-            {pendingTasks > 0 && (
-              <span className="notif-badge-pill">{pendingTasks}</span>
+            {unreadCount > 0 && (
+              <span className="notif-badge-pill">{unreadCount}</span>
             )}
           </button>
 
           {showNotifications && (
             <div className="notif-popover fade-in">
               <div className="notif-popover-header">
-                <span>Pemberitahuan</span>
-                <span className="notif-count-text">
-                  {notifications.length} baru
-                </span>
+                <div>
+                  <span>Pemberitahuan Hari Ini</span>
+                  <div className="notif-date-sub">
+                    {formatIndoDate(lastActiveDateKey)}
+                  </div>
+                </div>
+                {dailyActivityNotifs.length > 0 && (
+                  <button
+                    type="button"
+                    className="notif-clear-btn"
+                    onClick={clearDailyHeaderNotifications}
+                    title="Bersihkan riwayat notifikasi hari ini"
+                  >
+                    Bersihkan
+                  </button>
+                )}
               </div>
               <div className="notif-list">
-                {notifications.map((n) => (
-                  <div key={n.id} className="notif-item">
-                    <div className={`notif-indicator ${n.type}`} />
-                    <div className="notif-item-body">
-                      <span className="notif-item-title">{n.title}</span>
-                      <span className="notif-item-time">{n.time}</span>
+                {notifications.length > 0 ? (
+                  notifications.map((n) => (
+                    <div
+                      key={n.id}
+                      className={`notif-item ${n.targetMenu ? "clickable" : ""}`}
+                      onClick={() => {
+                        if (n.targetMenu && onNavigate) {
+                          onNavigate(n.targetMenu);
+                          setShowNotifications(false);
+                        }
+                      }}
+                    >
+                      <div className={`notif-indicator ${n.type}`} />
+                      <div className="notif-item-body">
+                        <span className="notif-item-title">{n.title}</span>
+                        {n.message && (
+                          <span className="notif-item-desc">{n.message}</span>
+                        )}
+                        <span className="notif-item-time">{n.time}</span>
+                      </div>
                     </div>
+                  ))
+                ) : (
+                  <div className="notif-empty-state">
+                    <span>✨</span>
+                    <p>Belum ada aktivitas atau jadwal hari ini.</p>
                   </div>
-                ))}
+                )}
               </div>
             </div>
           )}

@@ -1,15 +1,20 @@
 import { useState, useEffect, useRef } from "react";
 import { db } from "./firebase";
-import { collection, onSnapshot } from "firebase/firestore";
+import { collection, onSnapshot, doc } from "firebase/firestore";
 import Sidebar from "./components/Sidebar";
 import Header from "./components/Header";
 import DashboardPage from "./pages/DashboardPage";
 import LabWritePage from "./pages/LabWritePage";
 import TodoPage from "./pages/TodoPage";
-import AcademicPage from "./pages/AcademicPage";
+import AcademicPage, { UTBK_SYLLABUS, STUDENT_SYLLABUS } from "./pages/AcademicPage";
 import FinancePage from "./pages/FinancePage";
 import SchedulePage from "./pages/SchedulePage";
 import NotificationToast from "./components/NotificationToast";
+import ConfirmDialog from "./components/ConfirmDialog";
+import LoginPage from "./pages/LoginPage";
+import { getAuthSession, clearAuthSession } from "./utils/auth";
+import { askConfirm } from "./utils/confirmDialog";
+import { notifyInfo } from "./utils/notification";
 import "./utils/notification";
 import "./App.css";
 
@@ -34,6 +39,52 @@ const MENU_TO_PATH = {
 };
 
 export default function App() {
+  const [authUser, setAuthUser] = useState(() => getAuthSession());
+
+  useEffect(() => {
+    if (!authUser && window.location.pathname !== "/login") {
+      window.history.replaceState({}, "", "/login");
+    }
+  }, [authUser]);
+
+  const handleLoginSuccess = (user) => {
+    setAuthUser(user);
+    window.history.pushState({}, "", "/dashboard");
+  };
+
+  const handleLogout = async () => {
+    const confirmed = await askConfirm({
+      title: "Keluar dari Akun?",
+      message:
+        "Sesi kamu akan berakhir dan kamu perlu masuk kembali menggunakan email & password.",
+      confirmText: "Ya, Keluar",
+      cancelText: "Batal",
+      variant: "warning",
+    });
+    if (!confirmed) return;
+
+    clearAuthSession();
+    setAuthUser(null);
+    window.history.pushState({}, "", "/login");
+    notifyInfo("Kamu berhasil keluar dari sesi akun.", "Sampai Jumpa! 👋");
+  };
+
+  return (
+    <>
+      {/* GLOBAL CLAY NOTIFICATION TOAST & KONFIRMASI POPUPS */}
+      <NotificationToast />
+      <ConfirmDialog />
+
+      {!authUser ? (
+        <LoginPage onLoginSuccess={handleLoginSuccess} />
+      ) : (
+        <AuthenticatedApp authUser={authUser} onLogout={handleLogout} />
+      )}
+    </>
+  );
+}
+
+function AuthenticatedApp({ onLogout }) {
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
   const [currentMenu, setCurrentMenu] = useState("dashboard");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -74,6 +125,16 @@ export default function App() {
   // Status Sinkronisasi Cloud Firestore untuk Header
   const [cloudStatus, setCloudStatus] = useState("synced"); // 'synced' | 'saving' | 'error'
   const labWriteSaveRef = useRef(null);
+
+  // View Switcher untuk halaman To Do List ("kanban" | "calendar")
+  const [todoViewMode, setTodoViewMode] = useState(() => {
+    return localStorage.getItem("todo_view_mode") || "kanban";
+  });
+
+  const handleTodoViewModeChange = (mode) => {
+    setTodoViewMode(mode);
+    localStorage.setItem("todo_view_mode", mode);
+  };
 
   const handleSaveCloud = () => {
     if (labWriteSaveRef.current) {
@@ -210,6 +271,66 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  // 6. SINKRONISASI GLOBAL AKADEMIK (TRYOUTS & SILABUS) UNTUK PENCARIAN HEADER
+  const [tryouts, setTryouts] = useState([]);
+  const [utbkSyllabus, setUtbkSyllabus] = useState(() => {
+    try {
+      const saved = localStorage.getItem("custom_utbk_syllabus");
+      return saved ? JSON.parse(saved) : UTBK_SYLLABUS;
+    } catch {
+      return UTBK_SYLLABUS;
+    }
+  });
+  const [collegeSyllabus, setCollegeSyllabus] = useState(() => {
+    try {
+      const saved = localStorage.getItem("custom_college_syllabus");
+      return saved ? JSON.parse(saved) : STUDENT_SYLLABUS;
+    } catch {
+      return STUDENT_SYLLABUS;
+    }
+  });
+
+  useEffect(() => {
+    const unsubTryouts = onSnapshot(
+      collection(db, "tryouts"),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setTryouts(list);
+      },
+      (err) => console.error("Gagal sinkronisasi tryouts di App.jsx:", err),
+    );
+
+    const unsubUtbk = onSnapshot(
+      doc(db, "syllabus_data", "utbk"),
+      (docSnap) => {
+        if (docSnap.exists() && docSnap.data()?.list) {
+          setUtbkSyllabus(docSnap.data().list);
+        }
+      },
+      (err) => console.error("Gagal sinkronisasi utbk syllabus di App.jsx:", err),
+    );
+
+    const unsubCollege = onSnapshot(
+      doc(db, "syllabus_data", "college"),
+      (docSnap) => {
+        if (docSnap.exists() && docSnap.data()?.list) {
+          setCollegeSyllabus(docSnap.data().list);
+        }
+      },
+      (err) => console.error("Gagal sinkronisasi college syllabus di App.jsx:", err),
+    );
+
+    return () => {
+      unsubTryouts();
+      unsubUtbk();
+      unsubCollege();
+    };
+  }, []);
+
   // 3. SHARED STATES LABWRITE
   const [paperKey, setPaperKey] = useState("A4");
   const [paperTemplate, setPaperTemplate] = useState("default");
@@ -236,9 +357,6 @@ export default function App() {
 
   return (
     <div className={`hub-app-wrapper ${isMobileMenuOpen ? "mobile-sidebar-active" : ""}`}>
-      {/* GLOBAL CLAY NOTIFICATION TOAST POPUPS */}
-      <NotificationToast />
-
       {/* Mobile Backdrop Overlay */}
       {isMobileMenuOpen && (
         <div
@@ -255,6 +373,7 @@ export default function App() {
         setIsSidebarCollapsed={setIsSidebarCollapsed}
         isMobileMenuOpen={isMobileMenuOpen}
         setIsMobileMenuOpen={setIsMobileMenuOpen}
+        onLogout={onLogout}
       />
 
       <div className="hub-content-viewport">
@@ -271,6 +390,11 @@ export default function App() {
           schedules={schedules}
           stickyNotes={stickyNotes}
           savings={savings}
+          tryouts={tryouts}
+          utbkSyllabus={utbkSyllabus}
+          collegeSyllabus={collegeSyllabus}
+          todoViewMode={todoViewMode}
+          onChangeTodoViewMode={handleTodoViewModeChange}
           onNavigate={navigateTo}
         />
 
@@ -321,6 +445,7 @@ export default function App() {
               setTodos={setTodos}
               deepWorkMinutes={deepWorkMinutes}
               setDeepWorkMinutes={setDeepWorkMinutes}
+              viewMode={todoViewMode}
             />
           )}
 

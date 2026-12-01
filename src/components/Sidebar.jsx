@@ -1,4 +1,4 @@
-import avatarImg from "../assets/logo.png";
+import avatarImg from "../assets/logo-closeup.png";
 import footerImg from "../assets/logo2.png";
 
 export default function Sidebar({
@@ -6,6 +6,7 @@ export default function Sidebar({
   onNavigate,
   isMobileMenuOpen,
   setIsMobileMenuOpen,
+  onLogout,
 }) {
   const handleItemClick = (menu) => {
     onNavigate(menu);
@@ -47,9 +48,9 @@ export default function Sidebar({
             className="profile-avatar-img"
           />
         </div>
-        <h3 className="sidebar-greeting">Haii, Angel! 👋🩷</h3>
+        <h3 className="sidebar-greeting">Welcome, Angel! 👋🩷</h3>
         <p className="sidebar-subtext">
-          Personal System & Dream Hub 🌸
+          Your System & Dream Hub 🌸
         </p>
       </div>
 
@@ -199,6 +200,30 @@ export default function Sidebar({
         </div>
         <p className="widget-title">Kesayangan Kamu, 🌸</p>
         <p className="widget-subtitle">Rafif Sava Adyvka Pratama</p>
+        {onLogout && (
+          <button
+            type="button"
+            className="sidebar-logout-btn"
+            onClick={onLogout}
+            title="Keluar dari akun"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
+            <span>Keluar Akun</span>
+          </button>
+        )}
       </div>
     </aside>
   );

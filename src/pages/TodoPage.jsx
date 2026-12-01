@@ -8,6 +8,16 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
+import { askConfirm } from "../utils/confirmDialog";
+import { formatIndoDate } from "../utils/dateFormatter";
+import {
+  notifySuccess,
+  notifyEdit,
+  notifyDelete,
+  notifyReset,
+} from "../utils/notification";
+import ClaySelect from "../components/ClaySelect";
+import TodoCalendarView from "../components/TodoCalendarView";
 
 // =========================================================================
 // HELPER NADA DERING (WEB AUDIO API) & NOTIFIKASI DESKTOP
@@ -70,6 +80,7 @@ export default function TodoPage({
   setTodos,
   deepWorkMinutes = 0,
   setDeepWorkMinutes,
+  viewMode = "kanban",
 }) {
   // State Modal Tambah Tugas
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -87,11 +98,18 @@ export default function TodoPage({
     }
   };
 
-  const handleResetDeepWork = () => {
-    if (confirm("Reset catatan jam fokus hari ini?")) {
+  const handleResetDeepWork = async () => {
+    const confirmed = await askConfirm({
+      title: "Reset Jam Fokus?",
+      message: "Catatan durasi jam fokus hari ini akan direset ke 0.",
+      confirmText: "Ya, Reset",
+      variant: "warning",
+    });
+    if (confirmed) {
       if (setDeepWorkMinutes) {
         setDeepWorkMinutes(0);
       }
+      notifyReset("Catatan jam fokus hari ini telah direset.", "Jam Fokus Direset 🔄");
     }
   };
 
@@ -247,22 +265,40 @@ export default function TodoPage({
     }
   };
 
-  const handleResetTimer = () => {
+  const handleResetTimer = async () => {
+    const confirmed = await askConfirm({
+      title: "Reset Focus Timer?",
+      message: "Waktu timer saat ini akan dikembalikan ke durasi awal.",
+      confirmText: "Ya, Reset",
+      variant: "warning",
+    });
+    if (!confirmed) return;
+
     setIsTimerRunning(false);
     if (timerMode === "stopwatch") {
       setStopwatchSeconds(0);
     } else {
       setTimeLeft(durations[timerMode] * 60);
     }
+    notifyReset("Timer fokus telah direset ke waktu awal.", "Timer Direset 🔄");
   };
 
-  const handleSaveDuration = (e) => {
+  const handleSaveDuration = async (e) => {
     e.preventDefault();
     const validMinutes = Math.max(1, Math.min(180, Number(inputMinutes) || 1));
+    const confirmed = await askConfirm({
+      title: "Ubah Durasi Timer?",
+      message: `Ubah durasi timer menjadi ${validMinutes} menit?`,
+      confirmText: "Ya, Ubah Durasi",
+      variant: "edit",
+    });
+    if (!confirmed) return;
+
     setDurations((prev) => ({ ...prev, [timerMode]: validMinutes }));
     setTimeLeft(validMinutes * 60);
     setIsEditingDuration(false);
     setIsTimerRunning(false);
+    notifyEdit(`Durasi timer berhasil diubah menjadi ${validMinutes} menit.`, "Durasi Diperbarui ✏️");
   };
 
   const formatTimer = (totalSeconds) => {
@@ -277,10 +313,25 @@ export default function TodoPage({
     setIsModalOpen(true);
   };
 
+  const handleOpenModalAtDate = (dateKey, timeStr = "23:59") => {
+    if (dateKey) setNewTodoDate(dateKey);
+    if (timeStr) setNewTodoTime(timeStr);
+    setNewTodoTitle("");
+    setIsModalOpen(true);
+  };
+
   // 5. TAMBAH TUGAS KE FIRESTORE
   const handleAddTodo = async (e) => {
     e.preventDefault();
     if (!newTodoTitle.trim()) return;
+
+    const confirmed = await askConfirm({
+      title: "Tambahkan Tugas Baru?",
+      message: `Tambahkan "${newTodoTitle.trim()}" ke kolom ${newTodoPriority.toUpperCase()}?`,
+      confirmText: "Ya, Tambahkan",
+      variant: "add",
+    });
+    if (!confirmed) return;
 
     const formattedDeadline = `${newTodoDate} • ${newTodoTime}`;
     try {
@@ -292,6 +343,7 @@ export default function TodoPage({
         done: false,
         createdAt: Date.now(),
       });
+      notifySuccess(`Tugas "${newTodoTitle.trim()}" ditambahkan ke To-Do List!`, "Tugas Ditambahkan ✨");
       setNewTodoTitle("");
       setIsModalOpen(false);
     } catch (error) {
@@ -314,8 +366,18 @@ export default function TodoPage({
   // 7. HAPUS TUGAS DARI FIRESTORE
   const handleDeleteTodo = async (e, id) => {
     e.stopPropagation();
+    const targetTodo = todos.find((t) => t.id === id);
+    const confirmed = await askConfirm({
+      title: "Hapus Tugas?",
+      message: `Yakin ingin menghapus tugas "${targetTodo?.title || "ini"}"?`,
+      confirmText: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     try {
       await deleteDoc(doc(db, "todos", id));
+      notifyDelete(`Tugas "${targetTodo?.title || ""}" telah dihapus.`, "Tugas Dihapus 🗑️");
     } catch (error) {
       console.error("Gagal menghapus tugas:", error);
     }
@@ -326,16 +388,27 @@ export default function TodoPage({
     if (e) e.preventDefault();
     if (!newNoteText.trim()) return;
 
+    const confirmed = await askConfirm({
+      title: "Simpan Catatan Sticky Note?",
+      message: `Tempelkan catatan "${newNoteText.trim()}" ke papan memo?`,
+      confirmText: "Ya, Tempel Memo",
+      variant: "add",
+    });
+    if (!confirmed) return;
+
     try {
       await addDoc(collection(db, "stickyNotes"), {
         text: newNoteText.trim(),
         color: newNoteColor,
         date: new Date().toLocaleDateString("id-ID", {
+          weekday: "long",
           day: "numeric",
-          month: "short",
+          month: "long",
+          year: "numeric",
         }),
         createdAt: Date.now(),
       });
+      notifySuccess("Sticky Note berhasil ditempel ke papan memo!", "Memo Disimpan ✨");
       setNewNoteText("");
     } catch (error) {
       console.error("Gagal menambahkan memo ke Firestore:", error);
@@ -344,8 +417,17 @@ export default function TodoPage({
 
   // 9. HAPUS STICKY NOTE DARI FIRESTORE
   const handleDeleteNote = async (id) => {
+    const confirmed = await askConfirm({
+      title: "Hapus Sticky Note?",
+      message: "Catatan memo ini akan dihapus secara permanen.",
+      confirmText: "Ya, Hapus Memo",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     try {
       await deleteDoc(doc(db, "stickyNotes", id));
+      notifyDelete("Sticky Note telah dihapus dari papan memo.", "Memo Dihapus 🗑️");
     } catch (error) {
       console.error("Gagal menghapus memo:", error);
     }
@@ -387,7 +469,7 @@ export default function TodoPage({
                 {todo.title}
               </span>
               <span className="todo-deadline">
-                🏷️ {todo.category} • 📅 {todo.deadline}
+                🏷️ {todo.category} • 📅 {formatIndoDate(todo.deadline, "Tanpa tenggat")}
               </span>
             </div>
             <button
@@ -405,7 +487,17 @@ export default function TodoPage({
 
   return (
     <div className="hub-view-container fade-in">
-      {/* 1. 3 KOLOM KANBAN */}
+      {viewMode === "calendar" ? (
+        <TodoCalendarView
+          todos={todos}
+          onToggleDone={handleToggleDone}
+          onDeleteTodo={handleDeleteTodo}
+          onOpenCreateModal={handleOpenModalAtDate}
+          categories={CATEGORIES}
+        />
+      ) : (
+        <>
+          {/* 1. 3 KOLOM KANBAN */}
           <div className="todo-3-columns-grid">
             {/* Kolom Urgent */}
             <div className="clay-card-3d todo-column-card urgent-col">
@@ -793,6 +885,8 @@ export default function TodoPage({
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* 3. MODAL POPUP TAMBAH TUGAS */}
       {isModalOpen && (
@@ -806,9 +900,6 @@ export default function TodoPage({
                 <span className="modal-icon-badge">📋</span>
                 <div>
                   <h3 className="clay-card-title">Buat Tugas Baru</h3>
-                  <p className="clay-card-subtitle">
-                    Tentuin jadwal pengerjaan kamu, sayang
-                  </p>
                 </div>
               </div>
               <button
@@ -858,65 +949,24 @@ export default function TodoPage({
               </div>
 
               <div className="clay-form-row-2">
-                {/* Dropdown Prioritas */}
-                <div className="clay-form-group" ref={priorityRef}>
+                {/* Dropdown Prioritas (Portal) */}
+                <div className="clay-form-group">
                   <label className="clay-form-label">Prioritas</label>
-                  <div
-                    className="clay-custom-select-trigger"
-                    onClick={() => setIsPriorityOpen(!isPriorityOpen)}
-                  >
-                    <span>
-                      {
-                        PRIORITIES.find((p) => p.value === newTodoPriority)
-                          ?.label
-                      }
-                    </span>
-                    <span className="select-arrow-icon">▼</span>
-                  </div>
-                  {isPriorityOpen && (
-                    <div className="clay-custom-dropdown-list">
-                      {PRIORITIES.map((p) => (
-                        <div
-                          key={p.value}
-                          className={`clay-custom-dropdown-item ${newTodoPriority === p.value ? "selected" : ""}`}
-                          onClick={() => {
-                            setNewTodoPriority(p.value);
-                            setIsPriorityOpen(false);
-                          }}
-                        >
-                          {p.label}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <ClaySelect
+                    value={newTodoPriority}
+                    onChange={(val) => setNewTodoPriority(val)}
+                    options={PRIORITIES}
+                  />
                 </div>
 
-                {/* Dropdown Kategori */}
-                <div className="clay-form-group" ref={categoryRef}>
+                {/* Dropdown Kategori (Portal) */}
+                <div className="clay-form-group">
                   <label className="clay-form-label">Kategori</label>
-                  <div
-                    className="clay-custom-select-trigger"
-                    onClick={() => setIsCategoryOpen(!isCategoryOpen)}
-                  >
-                    <span>{newTodoCategory}</span>
-                    <span className="select-arrow-icon">▼</span>
-                  </div>
-                  {isCategoryOpen && (
-                    <div className="clay-custom-dropdown-list">
-                      {CATEGORIES.map((c) => (
-                        <div
-                          key={c}
-                          className={`clay-custom-dropdown-item ${newTodoCategory === c ? "selected" : ""}`}
-                          onClick={() => {
-                            setNewTodoCategory(c);
-                            setIsCategoryOpen(false);
-                          }}
-                        >
-                          {c}
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <ClaySelect
+                    value={newTodoCategory}
+                    onChange={(val) => setNewTodoCategory(val)}
+                    options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+                  />
                 </div>
               </div>
 

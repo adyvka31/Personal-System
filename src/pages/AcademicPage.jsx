@@ -8,12 +8,22 @@ import {
   doc,
   setDoc,
 } from "firebase/firestore";
-import { notifySuccess, notifyError, notifyWarning } from "../utils/notification";
+import {
+  notifySuccess,
+  notifyEdit,
+  notifyDelete,
+  notifyReset,
+  notifyError,
+  notifyWarning,
+} from "../utils/notification";
+import { askConfirm } from "../utils/confirmDialog";
+import { formatIndoDate } from "../utils/dateFormatter";
+import ClaySelect from "../components/ClaySelect";
 
 // =========================================================================
 // DATA SILABUS UTBK & MATA KULIAH TEKNIK
 // =========================================================================
-const UTBK_SYLLABUS = [
+export const UTBK_SYLLABUS = [
   {
     subtest: "Penalaran Umum (PU)",
     icon: "🧠",
@@ -83,7 +93,7 @@ const UTBK_SYLLABUS = [
   },
 ];
 
-const STUDENT_SYLLABUS = [
+export const STUDENT_SYLLABUS = [
   {
     subtest: "Mata Kuliah Inti Semester",
     icon: "⚡",
@@ -155,6 +165,17 @@ export default function AcademicPage({ warRoomConfig = {} }) {
     setActiveTab(tabKey);
     localStorage.setItem("academic_active_tab", tabKey);
   };
+
+  useEffect(() => {
+    const onTabSwitch = (e) => {
+      if (e.detail) {
+        setActiveTab(e.detail);
+        localStorage.setItem("academic_active_tab", e.detail);
+      }
+    };
+    window.addEventListener("academic-tab-switch", onTabSwitch);
+    return () => window.removeEventListener("academic-tab-switch", onTabSwitch);
+  }, []);
 
   // =========================================================================
   // STATE 1: SILABUS MASTERI (CUSTOMIZABLE CRUD & SYNC)
@@ -284,6 +305,14 @@ export default function AcademicPage({ warRoomConfig = {} }) {
     const { subtestIdx, name } = syllabusModal;
     if (!name.trim() || subtestIdx === null) return;
 
+    const confirmed = await askConfirm({
+      title: "Tambah Bab Materi?",
+      message: `Tambahkan bab "${name.trim()}" ke kategori ${currentSyllabus[subtestIdx]?.subtest || "silabus"}?`,
+      confirmText: "Ya, Tambahkan",
+      variant: "add",
+    });
+    if (!confirmed) return;
+
     const list = syllabusCategory === "utbk" ? [...utbkList] : [...collegeList];
     const sub = { ...list[subtestIdx] };
     const newCh = {
@@ -294,7 +323,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
     list[subtestIdx] = sub;
 
     await saveSyllabusList(syllabusCategory, list);
-    notifySuccess("Bab Ditambahkan", `Bab "${name.trim()}" berhasil ditambahkan.`);
+    notifySuccess(`Bab "${name.trim()}" berhasil ditambahkan.`, "Bab Ditambahkan ✨");
     setSyllabusModal({ isOpen: false, type: "addChapter", subtestIdx: null, chapterId: null, name: "", icon: "📚" });
   };
 
@@ -302,6 +331,14 @@ export default function AcademicPage({ warRoomConfig = {} }) {
     e.preventDefault();
     const { subtestIdx, chapterId, name } = syllabusModal;
     if (!name.trim() || subtestIdx === null || !chapterId) return;
+
+    const confirmed = await askConfirm({
+      title: "Simpan Perubahan Bab?",
+      message: `Ubah nama bab menjadi "${name.trim()}"?`,
+      confirmText: "Ya, Perbarui",
+      variant: "edit",
+    });
+    if (!confirmed) return;
 
     const list = syllabusCategory === "utbk" ? [...utbkList] : [...collegeList];
     const sub = { ...list[subtestIdx] };
@@ -311,12 +348,18 @@ export default function AcademicPage({ warRoomConfig = {} }) {
     list[subtestIdx] = sub;
 
     await saveSyllabusList(syllabusCategory, list);
-    notifySuccess("Bab Diperbarui", `Bab berhasil diperbarui menjadi "${name.trim()}".`);
+    notifyEdit(`Bab berhasil diperbarui menjadi "${name.trim()}".`, "Bab Diperbarui ✏️");
     setSyllabusModal({ isOpen: false, type: "editChapter", subtestIdx: null, chapterId: null, name: "", icon: "📚" });
   };
 
   const handleDeleteChapter = async (subtestIdx, chapterId, chapterName) => {
-    if (!window.confirm(`Hapus bab "${chapterName}" dari silabus?`)) return;
+    const confirmed = await askConfirm({
+      title: "Hapus Bab Materi?",
+      message: `Bab "${chapterName}" akan dihapus dari silabus belajarmu.`,
+      confirmText: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!confirmed) return;
 
     const list = syllabusCategory === "utbk" ? [...utbkList] : [...collegeList];
     const sub = { ...list[subtestIdx] };
@@ -332,13 +375,21 @@ export default function AcademicPage({ warRoomConfig = {} }) {
       await setDoc(doc(db, "syllabus", "user_mastery"), { mastery: updatedMastery }, { merge: true });
     } catch {}
 
-    notifySuccess("Bab Dihapus", `Bab "${chapterName}" berhasil dihapus.`);
+    notifyDelete(`Bab "${chapterName}" berhasil dihapus.`, "Bab Dihapus 🗑️");
   };
 
   const handleAddSubtestSubmit = async (e) => {
     e.preventDefault();
     const { name, icon } = syllabusModal;
     if (!name.trim()) return;
+
+    const confirmed = await askConfirm({
+      title: "Tambah Kategori Subtes?",
+      message: `Buat kategori baru "${name.trim()}" pada daftar silabus?`,
+      confirmText: "Ya, Buat Subtes",
+      variant: "add",
+    });
+    if (!confirmed) return;
 
     const list = syllabusCategory === "utbk" ? [...utbkList] : [...collegeList];
     const newSub = {
@@ -349,29 +400,41 @@ export default function AcademicPage({ warRoomConfig = {} }) {
     const updated = [...list, newSub];
 
     await saveSyllabusList(syllabusCategory, updated);
-    notifySuccess("Subtes Ditambahkan", `Kategori "${name.trim()}" berhasil dibuat.`);
+    notifySuccess(`Kategori "${name.trim()}" berhasil dibuat.`, "Subtes Ditambahkan ✨");
     setSyllabusModal({ isOpen: false, type: "addSubtest", subtestIdx: null, chapterId: null, name: "", icon: "📚" });
   };
 
   const handleDeleteSubtest = async (subtestIdx, subtestTitle) => {
-    if (!window.confirm(`Hapus seluruh kategori subtes "${subtestTitle}" beserta seluruh bab di dalamnya?`)) return;
+    const confirmed = await askConfirm({
+      title: "Hapus Kategori Subtes?",
+      message: `Seluruh kategori subtes "${subtestTitle}" beserta semua bab di dalamnya akan dihapus.`,
+      confirmText: "Ya, Hapus Subtes",
+      variant: "danger",
+    });
+    if (!confirmed) return;
 
     const list = syllabusCategory === "utbk" ? [...utbkList] : [...collegeList];
     const updated = list.filter((_, idx) => idx !== subtestIdx);
 
     await saveSyllabusList(syllabusCategory, updated);
-    notifySuccess("Subtes Dihapus", `Subtes "${subtestTitle}" berhasil dihapus.`);
+    notifyDelete(`Subtes "${subtestTitle}" berhasil dihapus.`, "Subtes Dihapus 🗑️");
   };
 
   const handleResetSyllabusToDefault = async () => {
-    if (!window.confirm("Kembalikan silabus kategori ini ke kurikulum default awal? Seluruh bab kustom akan direset.")) return;
+    const confirmed = await askConfirm({
+      title: "Reset Silabus ke Default?",
+      message: "Kembalikan silabus kategori ini ke kurikulum default awal? Seluruh bab kustom akan direset.",
+      confirmText: "Ya, Reset Silabus",
+      variant: "warning",
+    });
+    if (!confirmed) return;
 
     if (syllabusCategory === "utbk") {
       await saveSyllabusList("utbk", UTBK_SYLLABUS);
     } else {
       await saveSyllabusList("student", STUDENT_SYLLABUS);
     }
-    notifySuccess("Silabus Direset", "Silabus berhasil dikembalikan ke kurikulum standar.");
+    notifyReset("Silabus berhasil dikembalikan ke kurikulum standar.", "Silabus Direset 🔄");
   };
 
   const currentSyllabus = syllabusCategory === "utbk" ? utbkList : collegeList;
@@ -434,6 +497,14 @@ export default function AcademicPage({ warRoomConfig = {} }) {
       Object.values(scoresObj).reduce((a, b) => a + b, 0) / 7
     );
 
+    const confirmed = await askConfirm({
+      title: "Simpan Skor Try Out?",
+      message: `Rekam skor "${toTitle.trim()}" dengan rata-rata ${avg} pts ke riwayat Try Out?`,
+      confirmText: "Ya, Simpan Skor",
+      variant: "add",
+    });
+    if (!confirmed) return;
+
     try {
       await addDoc(collection(db, "tryouts"), {
         title: toTitle.trim(),
@@ -443,6 +514,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
         createdAt: Date.now(),
       });
 
+      const savedTitle = toTitle.trim();
       setToTitle("");
       setToDate(new Date().toISOString().split("T")[0]);
       setToPu("");
@@ -455,8 +527,8 @@ export default function AcademicPage({ warRoomConfig = {} }) {
       setIsToModalOpen(false);
 
       notifySuccess(
-        `Skor "${toTitle.trim()}" (Rata-rata: ${avg} pts) berhasil disimpan! 🎯`,
-        "Try Out Berhasil Direkam"
+        `Skor "${savedTitle}" (Rata-rata: ${avg} pts) berhasil disimpan! 🎯`,
+        "Try Out Berhasil Direkam ✨"
       );
     } catch (err) {
       console.error("Gagal menyimpan tryout:", err);
@@ -465,10 +537,16 @@ export default function AcademicPage({ warRoomConfig = {} }) {
   };
 
   const handleDeleteTryout = async (id) => {
-    if (confirm("Hapus catatan Try Out ini?")) {
+    const confirmed = await askConfirm({
+      title: "Hapus Catatan Try Out?",
+      message: "Data skor Try Out ini akan dihapus secara permanen dari riwayatmu.",
+      confirmText: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (confirmed) {
       try {
         await deleteDoc(doc(db, "tryouts", id));
-        notifySuccess("Data Try Out berhasil dihapus dari sistem! 🗑️", "Terhapus");
+        notifyDelete("Data Try Out berhasil dihapus dari sistem!", "Try Out Dihapus 🗑️");
       } catch (err) {
         console.error("Gagal menghapus tryout:", err);
         notifyError("Gagal menghapus data Try Out.", "Gagal Hapus");
@@ -534,6 +612,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
 
   useEffect(() => {
     localStorage.setItem("gpa_courses", JSON.stringify(gpaCourses));
+    window.dispatchEvent(new CustomEvent("academic-data-updated"));
   }, [gpaCourses]);
 
   useEffect(() => {
@@ -544,14 +623,72 @@ export default function AcademicPage({ warRoomConfig = {} }) {
     localStorage.setItem("gpa_prev_sks", prevSks);
   }, [prevSks]);
 
-  const handleAddGpaCourse = () => {
-    const newCourse = {
-      id: `course_${Date.now()}`,
-      name: `Mata Kuliah ${gpaCourses.length + 1}`,
-      sks: 3,
-      grade: "A",
-    };
-    setGpaCourses([...gpaCourses, newCourse]);
+  const [isGpaModalOpen, setIsGpaModalOpen] = useState(false);
+  const [gpaFormMode, setGpaFormMode] = useState("add"); // "add" | "edit"
+  const [editingGpaId, setEditingGpaId] = useState(null);
+  const [gpaNameInput, setGpaNameInput] = useState("");
+  const [gpaSksInput, setGpaSksInput] = useState(3);
+  const [gpaGradeInput, setGpaGradeInput] = useState("A");
+
+  const handleOpenAddGpaModal = () => {
+    setGpaFormMode("add");
+    setEditingGpaId(null);
+    setGpaNameInput("");
+    setGpaSksInput(3);
+    setGpaGradeInput("A");
+    setIsGpaModalOpen(true);
+  };
+
+  const handleOpenEditGpaModal = (course) => {
+    setGpaFormMode("edit");
+    setEditingGpaId(course.id);
+    setGpaNameInput(course.name || "");
+    setGpaSksInput(Number(course.sks) || 3);
+    setGpaGradeInput(course.grade || "A");
+    setIsGpaModalOpen(true);
+  };
+
+  const handleSaveGpaCourseModal = async (e) => {
+    e.preventDefault();
+    if (!gpaNameInput.trim()) return;
+
+    const isEdit = gpaFormMode === "edit" && editingGpaId;
+    const confirmed = await askConfirm({
+      title: isEdit ? "Simpan Perubahan Matkul?" : "Tambah Mata Kuliah?",
+      message: isEdit
+        ? `Perbarui data "${gpaNameInput.trim()}" (${gpaSksInput} SKS, Target ${gpaGradeInput})?`
+        : `Tambahkan "${gpaNameInput.trim()}" (${gpaSksInput} SKS, Target ${gpaGradeInput}) ke simulasi IPK?`,
+      confirmText: isEdit ? "Ya, Perbarui" : "Ya, Tambahkan",
+      variant: isEdit ? "edit" : "add",
+    });
+    if (!confirmed) return;
+
+    if (isEdit) {
+      setGpaCourses(
+        gpaCourses.map((c) =>
+          c.id === editingGpaId
+            ? {
+                ...c,
+                name: gpaNameInput.trim(),
+                sks: Number(gpaSksInput) || 1,
+                grade: gpaGradeInput,
+              }
+            : c
+        )
+      );
+      notifyEdit(`Mata kuliah "${gpaNameInput.trim()}" berhasil diperbarui!`, "Matkul Diperbarui ✏️");
+    } else {
+      const newCourse = {
+        id: `course_${Date.now()}`,
+        name: gpaNameInput.trim(),
+        sks: Number(gpaSksInput) || 1,
+        grade: gpaGradeInput,
+      };
+      setGpaCourses([...gpaCourses, newCourse]);
+      notifySuccess(`Mata kuliah "${gpaNameInput.trim()}" ditambahkan ke simulasi!`, "Matkul Ditambahkan ✨");
+    }
+
+    setIsGpaModalOpen(false);
   };
 
   const handleUpdateGpaCourse = (id, field, value) => {
@@ -560,8 +697,16 @@ export default function AcademicPage({ warRoomConfig = {} }) {
     );
   };
 
-  const handleDeleteGpaCourse = (id) => {
+  const handleDeleteGpaCourse = async (id, name) => {
+    const confirmed = await askConfirm({
+      title: "Hapus Mata Kuliah?",
+      message: `Hapus "${name || "mata kuliah ini"}" dari tabel simulasi IPK semester?`,
+      confirmText: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     setGpaCourses(gpaCourses.filter((c) => c.id !== id));
+    notifyDelete(`Mata kuliah "${name || ""}" dihapus dari simulasi.`, "Matkul Dihapus 🗑️");
   };
 
   // Perhitungan IPK & IPS
@@ -766,11 +911,11 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                       </button>
                       <button
                         type="button"
-                        className="subtest-action-pill-btn del-btn"
+                        className="hub-btn-icon-danger"
                         onClick={() => handleDeleteSubtest(sIdx, sub.subtest)}
                         title="Hapus subtes ini"
                       >
-                        ✕
+                        🗑️
                       </button>
                     </div>
                   </div>
@@ -802,7 +947,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                               </button>
                               <button
                                 type="button"
-                                className="chapter-icon-action-btn edit"
+                                className="hub-btn-icon-edit"
                                 onClick={() =>
                                   setSyllabusModal({
                                     isOpen: true,
@@ -819,11 +964,11 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                               </button>
                               <button
                                 type="button"
-                                className="chapter-icon-action-btn delete"
+                                className="hub-btn-icon-danger"
                                 onClick={() => handleDeleteChapter(sIdx, ch.id, ch.name)}
                                 title="Hapus bab materi"
                               >
-                                🗑
+                                🗑️
                               </button>
                             </div>
                           </div>
@@ -892,13 +1037,6 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                   {latestTryout ? `Skor: ${latestTryout.averageScore} pts` : "Mulai uji analisismu"}
                 </span>
               </div>
-              <button
-                type="button"
-                className="clay-btn-primary to-input-trigger-btn"
-                onClick={() => setIsToModalOpen(true)}
-              >
-                + Input Skor Try Out
-              </button>
             </div>
           </div>
 
@@ -966,7 +1104,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                     </span>
                   </div>
                   <span className="to-gap-subtext">
-                    <strong>{latestTryout.title}</strong> ({latestTryout.date}) • Skor Rata-Rata: <strong>{latestTryout.averageScore} pts</strong>
+                    <strong>{latestTryout.title}</strong> • {formatIndoDate(latestTryout.date)} • Skor Rata-Rata: <strong>{latestTryout.averageScore} pts</strong>
                   </span>
                 </div>
               </div>
@@ -1099,7 +1237,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                               <span className={`fin-type-pill ${isTargetPass ? "income" : "expense"}`}>
                                 {isTargetPass ? "Lolos Target" : "Perlu Drill"}
                               </span>
-                              <span className="fin-item-date">📅 {to.date || "Baru saja"}</span>
+                              <span className="fin-item-date">📅 {formatIndoDate(to.date)}</span>
                               <span className="to-table-subtests-summary">
                                 🎯 <strong>{passingSubtestsCount}/7 Subtes</strong> Lolos Target ({targetScore} pts)
                               </span>
@@ -1141,7 +1279,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                             onClick={() => handleDeleteTryout(to.id)}
                             title="Hapus data TO ini"
                           >
-                            🗑
+                            🗑️
                           </button>
                         </div>
                       </div>
@@ -1190,7 +1328,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                 <span className="hub-stat-value">{projectedCumulativeIpk}</span>
                 <span className="clay-stat-sub">
                   {Number(projectedCumulativeIpk) >= 3.51
-                    ? "✨ Predikat Cumlaude"
+                    ? "Predikat Cumlaude"
                     : Number(projectedCumulativeIpk) >= 3.0
                     ? "Sangat Memuaskan"
                     : "Memuaskan"}
@@ -1238,7 +1376,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
               <button
                 type="button"
                 className="clay-btn-primary"
-                onClick={handleAddGpaCourse}
+                onClick={handleOpenAddGpaModal}
               >
                 + Tambah Matkul
               </button>
@@ -1248,11 +1386,11 @@ export default function AcademicPage({ warRoomConfig = {} }) {
               <table className="gpa-table">
                 <thead>
                   <tr>
-                    <th>Nama Mata Kuliah</th>
-                    <th style={{ width: "90px" }}>Bobot SKS</th>
-                    <th style={{ width: "140px" }}>Target Nilai</th>
-                    <th style={{ width: "90px" }}>Poin Bobot</th>
-                    <th style={{ width: "70px" }}>Aksi</th>
+                    <th className="th-course-name">Nama Mata Kuliah</th>
+                    <th className="th-sks" style={{ width: "110px", textAlign: "center" }}>Bobot SKS</th>
+                    <th className="th-grade" style={{ width: "150px", textAlign: "center" }}>Target Nilai</th>
+                    <th className="th-points" style={{ width: "110px", textAlign: "center" }}>Poin Bobot</th>
+                    <th className="th-action" style={{ width: "100px", textAlign: "center" }}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1265,49 +1403,63 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                           <input
                             type="text"
                             className="clay-form-input gpa-row-input"
+                            placeholder="Contoh: Kalkulus 1..."
                             value={c.name}
                             onChange={(e) => handleUpdateGpaCourse(c.id, "name", e.target.value)}
                           />
                         </td>
-                        <td>
+                        <td style={{ textAlign: "center" }}>
                           <input
                             type="number"
                             min="1"
                             max="6"
-                            className="clay-form-input gpa-row-input"
+                            className="clay-form-input gpa-row-input gpa-sks-input"
                             value={c.sks}
                             onChange={(e) => handleUpdateGpaCourse(c.id, "sks", e.target.value)}
                           />
                         </td>
                         <td>
-                          <select
-                            className="clay-form-select gpa-row-select"
+                          <ClaySelect
+                            compact
                             value={c.grade}
-                            onChange={(e) => handleUpdateGpaCourse(c.id, "grade", e.target.value)}
-                          >
-                            <option value="A">A (4.00)</option>
-                            <option value="A-">A- (3.75)</option>
-                            <option value="B+">B+ (3.50)</option>
-                            <option value="B">B (3.00)</option>
-                            <option value="B-">B- (2.75)</option>
-                            <option value="C+">C+ (2.50)</option>
-                            <option value="C">C (2.00)</option>
-                            <option value="D">D (1.00)</option>
-                            <option value="E">E (0.00)</option>
-                          </select>
+                            onChange={(val) => handleUpdateGpaCourse(c.id, "grade", val)}
+                            options={[
+                              { value: "A", label: "A (4.00)" },
+                              { value: "A-", label: "A- (3.75)" },
+                              { value: "B+", label: "B+ (3.50)" },
+                              { value: "B", label: "B (3.00)" },
+                              { value: "B-", label: "B- (2.75)" },
+                              { value: "C+", label: "C+ (2.50)" },
+                              { value: "C", label: "C (2.00)" },
+                              { value: "D", label: "D (1.00)" },
+                              { value: "E", label: "E (0.00)" },
+                            ]}
+                          />
                         </td>
-                        <td>
-                          <strong className="gpa-points-text">{points}</strong>
+                        <td style={{ textAlign: "center" }}>
+                          <span className="gpa-points-pill">
+                            {points} pts
+                          </span>
                         </td>
-                        <td>
-                          <button
-                            type="button"
-                            className="hub-btn-icon-danger"
-                            onClick={() => handleDeleteGpaCourse(c.id)}
-                            title="Hapus baris mata kuliah ini"
-                          >
-                            🗑
-                          </button>
+                        <td style={{ textAlign: "center" }}>
+                          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                            <button
+                              type="button"
+                              className="hub-btn-icon-edit"
+                              onClick={() => handleOpenEditGpaModal(c)}
+                              title="Edit mata kuliah ini"
+                            >
+                              ✏️
+                            </button>
+                            <button
+                              type="button"
+                              className="hub-btn-icon-danger"
+                              onClick={() => handleDeleteGpaCourse(c.id, c.name)}
+                              title="Hapus baris mata kuliah ini"
+                            >
+                              🗑️
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1492,12 +1644,12 @@ export default function AcademicPage({ warRoomConfig = {} }) {
               <div className="clay-modal-actions">
                 <button
                   type="button"
-                  className="clay-btn-secondary"
+                  className="clay-btn-secondary hub-btn-half"
                   onClick={() => setIsToModalOpen(false)}
                 >
                   Batal
                 </button>
-                <button type="submit" className="clay-btn-primary">
+                <button type="submit" className="clay-btn-primary hub-btn-half">
                   Simpan Skor TO 🎯
                 </button>
               </div>
@@ -1511,7 +1663,7 @@ export default function AcademicPage({ warRoomConfig = {} }) {
           ========================================================================= */}
       {syllabusModal.isOpen && (
         <div className="clay-modal-overlay" onClick={() => setSyllabusModal({ ...syllabusModal, isOpen: false })}>
-          <div className="clay-modal-card" style={{ maxWidth: "460px" }} onClick={(e) => e.stopPropagation()}>
+          <div className="clay-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="clay-modal-header">
               <div className="clay-modal-title-wrap">
                 <span className="modal-icon-badge">
@@ -1525,13 +1677,6 @@ export default function AcademicPage({ warRoomConfig = {} }) {
                       ? "Edit Nama Bab Materi"
                       : "Tambah Subtes / Kategori Baru"}
                   </h3>
-                  <p className="clay-card-subtitle">
-                    {syllabusModal.type === "addChapter"
-                      ? `Menambahkan materi ke: ${currentSyllabus[syllabusModal.subtestIdx]?.subtest || ""}`
-                      : syllabusModal.type === "editChapter"
-                      ? "Ubah nama bab materi sesuai kebutuhan belajarmu"
-                      : "Buat kelompok mata pelajaran atau modul baru"}
-                  </p>
                 </div>
               </div>
               <button
@@ -1590,13 +1735,107 @@ export default function AcademicPage({ warRoomConfig = {} }) {
               <div className="clay-modal-actions">
                 <button
                   type="button"
-                  className="clay-btn-secondary"
+                  className="clay-btn-secondary hub-btn-half"
                   onClick={() => setSyllabusModal({ ...syllabusModal, isOpen: false })}
                 >
                   Batal
                 </button>
-                <button type="submit" className="clay-btn-primary">
+                <button type="submit" className="clay-btn-primary hub-btn-half">
                   {syllabusModal.type === "editChapter" ? "Simpan Perubahan" : "Simpan Materi"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =========================================================================
+          MODAL TAMBAH / EDIT MATA KULIAH SIMULATOR IPK
+          ========================================================================= */}
+      {isGpaModalOpen && (
+        <div className="clay-modal-overlay" onClick={() => setIsGpaModalOpen(false)}>
+          <div className="clay-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="clay-modal-header">
+              <div className="clay-modal-title-wrap">
+                <span className="modal-icon-badge">
+                  {gpaFormMode === "edit" ? "✏️" : "🎓"}
+                </span>
+                <div>
+                  <h3 className="clay-card-title">
+                    {gpaFormMode === "edit" ? "Edit Mata Kuliah" : "Tambah Mata Kuliah Baru"}
+                  </h3>
+                  <p className="clay-card-subtitle">
+                    Masukkan detail mata kuliah, bobot SKS, dan target nilai untuk simulasi IPK
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="clay-modal-close-btn"
+                onClick={() => setIsGpaModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form className="clay-modal-form" onSubmit={handleSaveGpaCourseModal}>
+              <div className="clay-form-group">
+                <label className="clay-form-label">Nama Mata Kuliah</label>
+                <input
+                  type="text"
+                  className="clay-form-input"
+                  placeholder="Contoh: Kalkulus Teknik, Rangkaian Listrik..."
+                  value={gpaNameInput}
+                  onChange={(e) => setGpaNameInput(e.target.value)}
+                  autoFocus
+                  required
+                />
+              </div>
+
+              <div className="clay-form-row-2">
+                <div className="clay-form-group">
+                  <label className="clay-form-label">Bobot SKS (1 - 6)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="6"
+                    className="clay-form-input"
+                    value={gpaSksInput}
+                    onChange={(e) => setGpaSksInput(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className="clay-form-group">
+                  <label className="clay-form-label">Target Nilai</label>
+                  <ClaySelect
+                    value={gpaGradeInput}
+                    onChange={(val) => setGpaGradeInput(val)}
+                    options={[
+                      { value: "A", label: "A (4.00)" },
+                      { value: "A-", label: "A- (3.75)" },
+                      { value: "B+", label: "B+ (3.50)" },
+                      { value: "B", label: "B (3.00)" },
+                      { value: "B-", label: "B- (2.75)" },
+                      { value: "C+", label: "C+ (2.50)" },
+                      { value: "C", label: "C (2.00)" },
+                      { value: "D", label: "D (1.00)" },
+                      { value: "E", label: "E (0.00)" },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              <div className="clay-modal-actions">
+                <button
+                  type="button"
+                  className="clay-btn-secondary hub-btn-half"
+                  onClick={() => setIsGpaModalOpen(false)}
+                >
+                  Batal
+                </button>
+                <button type="submit" className="clay-btn-primary hub-btn-half">
+                  {gpaFormMode === "edit" ? "Simpan Perubahan" : "Tambah Mata Kuliah"}
                 </button>
               </div>
             </form>

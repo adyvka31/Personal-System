@@ -8,7 +8,15 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { notifySuccess, notifyWarning, notifyError } from "../utils/notification";
+import {
+  notifySuccess,
+  notifyDelete,
+  notifyWarning,
+  notifyError,
+} from "../utils/notification";
+import { askConfirm } from "../utils/confirmDialog";
+import { formatIndoDate } from "../utils/dateFormatter";
+import ClaySelect from "../components/ClaySelect";
 
 export default function FinancePage({
   financeRecords = [],
@@ -204,6 +212,14 @@ export default function FinancePage({
     e.preventDefault();
     if (!finTitle.trim() || !finAmount) return;
 
+    const confirmed = await askConfirm({
+      title: finType === "income" ? "Catat Pemasukan?" : "Catat Pengeluaran?",
+      message: `${finType === "income" ? "Pemasukan" : "Pengeluaran"} "${finTitle.trim()}" sebesar Rp ${Number(finAmount).toLocaleString("id-ID")}?`,
+      confirmText: "Ya, Catat",
+      variant: "add",
+    });
+    if (!confirmed) return;
+
     try {
       await addDoc(collection(db, "finances"), {
         title: finTitle.trim(),
@@ -212,19 +228,38 @@ export default function FinancePage({
         date: new Date().toISOString().split("T")[0],
         createdAt: Date.now(),
       });
+      notifySuccess(
+        `Transaksi "${finTitle.trim()}" berhasil dicatat!`,
+        finType === "income" ? "Pemasukan Tercatat 💵" : "Pengeluaran Tercatat 💸",
+      );
       setFinTitle("");
       setFinAmount("");
       setIsFinModalOpen(false);
     } catch (error) {
       console.error("Gagal menambahkan transaksi kas:", error);
+      notifyError("Terjadi kesalahan saat menyimpan transaksi.");
     }
   };
 
   const handleDeleteFinance = async (id) => {
+    const target = financeRecords.find((f) => f.id === id);
+    const confirmed = await askConfirm({
+      title: "Hapus Catatan Transaksi?",
+      message: `Hapus transaksi "${target?.title || "ini"}" sebesar Rp ${Number(target?.amount || 0).toLocaleString("id-ID")}?`,
+      confirmText: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     try {
       await deleteDoc(doc(db, "finances", id));
+      notifyDelete(
+        `Transaksi "${target?.title || ""}" berhasil dihapus.`,
+        "Transaksi Dihapus 🗑️",
+      );
     } catch (error) {
       console.error("Gagal menghapus transaksi:", error);
+      notifyError("Terjadi kesalahan saat menghapus transaksi.");
     }
   };
 
@@ -232,6 +267,14 @@ export default function FinancePage({
   const handleAddSaving = async (e) => {
     e.preventDefault();
     if (!savTitle.trim() || !savTarget) return;
+
+    const confirmed = await askConfirm({
+      title: "Buat Target Tabungan?",
+      message: `Buat target "${savTitle.trim()}" senilai Rp ${Number(savTarget).toLocaleString("id-ID")}?`,
+      confirmText: "Ya, Buat Target",
+      variant: "add",
+    });
+    if (!confirmed) return;
 
     try {
       await addDoc(collection(db, "savings"), {
@@ -242,29 +285,42 @@ export default function FinancePage({
         icon: getSavingIcon(savCategory),
         createdAt: Date.now(),
       });
+      notifySuccess(
+        `Target tabungan "${savTitle.trim()}" berhasil dibuat!`,
+        "Target Tabungan Baru 🎯",
+      );
       setSavTitle("");
       setSavTarget("");
       setIsSavModalOpen(false);
     } catch (error) {
       console.error("Gagal menambahkan target tabungan:", error);
+      notifyError("Terjadi kesalahan saat membuat target tabungan.");
     }
   };
 
   const handleDepositSaving = async (sav, nominal) => {
     if (currentBalance < nominal) {
-      notifyWarning("Saldo Tidak Cukup", "Saldo Kantong Utama tidak mencukupi untuk menabung!");
+      notifyWarning("Saldo Kantong Utama tidak mencukupi untuk menabung!", "Saldo Tidak Cukup");
       return;
     }
 
+    const updatedCurrent = Math.min((sav.current || 0) + nominal, sav.target);
+    const actualDeduction = updatedCurrent - (sav.current || 0);
+
+    if (actualDeduction <= 0) {
+      notifyWarning("Target tabungan ini sudah tercapai 100%!", "Target Tercapai");
+      return;
+    }
+
+    const confirmed = await askConfirm({
+      title: "Setor ke Tabungan?",
+      message: `Alokasikan Rp ${actualDeduction.toLocaleString("id-ID")} dari Kantong Utama ke "${sav.title}"?`,
+      confirmText: "Ya, Nabung",
+      variant: "add",
+    });
+    if (!confirmed) return;
+
     try {
-      const updatedCurrent = Math.min((sav.current || 0) + nominal, sav.target);
-      const actualDeduction = updatedCurrent - (sav.current || 0);
-
-      if (actualDeduction <= 0) {
-        notifyWarning("Target Tercapai", "Target tabungan ini sudah tercapai 100%!");
-        return;
-      }
-
       await updateDoc(doc(db, "savings", sav.id), {
         current: updatedCurrent,
       });
@@ -276,21 +332,32 @@ export default function FinancePage({
         date: new Date().toISOString().split("T")[0],
         createdAt: Date.now(),
       });
-      notifySuccess("Berhasil Menabung", `Menambahkan Rp ${actualDeduction.toLocaleString('id-ID')} ke "${sav.title}"`);
+      notifySuccess(
+        `Menambahkan Rp ${actualDeduction.toLocaleString("id-ID")} ke "${sav.title}"`,
+        "Berhasil Menabung 💰",
+      );
     } catch (error) {
       console.error("Gagal menabung:", error);
-      notifyError("Gagal Menabung", "Terjadi kesalahan saat memproses tabungan.");
+      notifyError("Terjadi kesalahan saat memproses tabungan.", "Gagal Menabung");
     }
   };
 
   const handleWithdrawSaving = async (sav, nominal) => {
     if ((sav.current || 0) <= 0) {
-      notifyWarning("Tabungan Kosong", "Saldo tabungan ini masih 0!");
+      notifyWarning("Saldo tabungan ini masih 0!", "Tabungan Kosong");
       return;
     }
 
+    const actualWithdraw = Math.min(sav.current || 0, nominal);
+    const confirmed = await askConfirm({
+      title: "Tarik Dana Tabungan?",
+      message: `Cairkan Rp ${actualWithdraw.toLocaleString("id-ID")} dari "${sav.title}" kembali ke Kantong Utama?`,
+      confirmText: "Ya, Tarik Dana",
+      variant: "warning",
+    });
+    if (!confirmed) return;
+
     try {
-      const actualWithdraw = Math.min(sav.current || 0, nominal);
       const updatedCurrent = (sav.current || 0) - actualWithdraw;
 
       await updateDoc(doc(db, "savings", sav.id), {
@@ -304,19 +371,34 @@ export default function FinancePage({
         date: new Date().toISOString().split("T")[0],
         createdAt: Date.now(),
       });
-      notifySuccess("Berhasil Tarik Dana", `Menarik Rp ${actualWithdraw.toLocaleString('id-ID')} dari "${sav.title}" ke Kas Utama`);
+      notifySuccess(
+        `Menarik Rp ${actualWithdraw.toLocaleString("id-ID")} dari "${sav.title}" ke Kas Utama`,
+        "Berhasil Tarik Dana 💸",
+      );
     } catch (error) {
       console.error("Gagal menarik tabungan:", error);
-      notifyError("Gagal Tarik Dana", "Terjadi kesalahan saat mencairkan tabungan.");
+      notifyError("Terjadi kesalahan saat mencairkan tabungan.", "Gagal Tarik Dana");
     }
   };
 
   const handleDeleteSaving = async (id) => {
-    if (window.confirm("Hapus target tabungan ini?")) {
+    const target = savingsList.find((s) => s.id === id);
+    const confirmed = await askConfirm({
+      title: "Hapus Target Tabungan?",
+      message: `Yakin ingin menghapus target tabungan "${target?.title || "ini"}"?`,
+      confirmText: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (confirmed) {
       try {
         await deleteDoc(doc(db, "savings", id));
+        notifyDelete(
+          `Target tabungan "${target?.title || ""}" berhasil dihapus.`,
+          "Target Dihapus 🗑️",
+        );
       } catch (error) {
         console.error("Gagal menghapus tabungan:", error);
+        notifyError("Terjadi kesalahan saat menghapus target.", "Gagal Menghapus");
       }
     }
   };
@@ -325,6 +407,14 @@ export default function FinancePage({
   const handleAddRecurring = async (e) => {
     e.preventDefault();
     if (!recTitle.trim() || !recAmount || !recDate) return;
+
+    const confirmed = await askConfirm({
+      title: "Simpan Pengeluaran Rutin?",
+      message: `Tambahkan tagihan "${recTitle.trim()}" sebesar Rp ${Number(recAmount).toLocaleString("id-ID")}?`,
+      confirmText: "Ya, Simpan",
+      variant: "add",
+    });
+    if (!confirmed) return;
 
     try {
       await addDoc(collection(db, "recurring"), {
@@ -336,20 +426,39 @@ export default function FinancePage({
         icon: getRecurringIcon(recCategory),
         createdAt: Date.now(),
       });
+      notifySuccess(
+        `Pengeluaran rutin "${recTitle.trim()}" berhasil dijadwalkan!`,
+        "Pengeluaran Rutin Tersimpan ✨",
+      );
       setRecTitle("");
       setRecAmount("");
       setRecDate(new Date().toISOString().split("T")[0]);
       setIsRecModalOpen(false);
     } catch (error) {
       console.error("Gagal menambahkan pengeluaran rutin:", error);
+      notifyError("Terjadi kesalahan saat menyimpan pengeluaran rutin.");
     }
   };
 
   const handleDeleteRecurring = async (id) => {
+    const target = recurringList.find((r) => r.id === id);
+    const confirmed = await askConfirm({
+      title: "Hapus Pengeluaran Rutin?",
+      message: `Hapus jadwal pengeluaran rutin "${target?.title || "ini"}"?`,
+      confirmText: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     try {
       await deleteDoc(doc(db, "recurring", id));
+      notifyDelete(
+        `Pengeluaran rutin "${target?.title || ""}" berhasil dihapus.`,
+        "Pengeluaran Rutin Dihapus 🗑️",
+      );
     } catch (error) {
       console.error("Gagal menghapus pengeluaran rutin:", error);
+      notifyError("Terjadi kesalahan saat menghapus pengeluaran rutin.");
     }
   };
 
@@ -468,7 +577,7 @@ export default function FinancePage({
                         <span className={`fin-type-pill ${rec.type}`}>
                           {rec.type === "income" ? "Uang Masuk" : "Uang Keluar"}
                         </span>
-                        <span className="fin-item-date">📅 {rec.date}</span>
+                        <span className="fin-item-date">📅 {formatIndoDate(rec.date)}</span>
                       </div>
                     </div>
                   </div>
@@ -483,7 +592,7 @@ export default function FinancePage({
                       onClick={() => handleDeleteFinance(rec.id)}
                       title="Hapus transaksi"
                     >
-                      🗑
+                      🗑️
                     </button>
                   </div>
                 </div>
@@ -530,12 +639,11 @@ export default function FinancePage({
                           <div className="saving-title-row">
                             <h5 className="saving-title">{sav.title}</h5>
                             <button
-                              className="delete-page-btn"
-                              style={{ padding: "2px 7px", fontSize: "10px" }}
+                              className="hub-btn-icon-danger"
                               onClick={() => handleDeleteSaving(sav.id)}
                               title="Hapus Target"
                             >
-                              Hapus
+                              🗑️
                             </button>
                           </div>
                           <span className="saving-amounts">
@@ -661,7 +769,7 @@ export default function FinancePage({
                           </div>
                           <span className="saving-amounts">
                             Rp {(rec.amount || 0).toLocaleString("id-ID")} •
-                            Tanggal: {rec.dueDate}
+                            Tanggal: {formatIndoDate(rec.dueDate)}
                           </span>
                         </div>
                       </div>
@@ -684,11 +792,11 @@ export default function FinancePage({
                               : "Menunggu Tanggal"}
                         </span>
                         <button
-                          className="delete-page-btn"
-                          style={{ padding: "3px 8px", fontSize: "10px" }}
+                          className="hub-btn-icon-danger"
                           onClick={() => handleDeleteRecurring(rec.id)}
+                          title="Hapus pengeluaran rutin"
                         >
-                          Hapus
+                          🗑️
                         </button>
                       </div>
                     </div>
@@ -819,14 +927,14 @@ export default function FinancePage({
 
               <div className="clay-form-group">
                 <label className="clay-form-label">Tipe Transaksi</label>
-                <select
-                  className="clay-form-select"
+                <ClaySelect
                   value={finType}
-                  onChange={(e) => setFinType(e.target.value)}
-                >
-                  <option value="expense">Pengeluaran (-)</option>
-                  <option value="income">Pemasukan (+)</option>
-                </select>
+                  onChange={(val) => setFinType(val)}
+                  options={[
+                    { value: "expense", label: "Pengeluaran (-)" },
+                    { value: "income", label: "Pemasukan (+)" },
+                  ]}
+                />
               </div>
 
               <div className="clay-modal-actions">
@@ -886,17 +994,17 @@ export default function FinancePage({
 
               <div className="clay-form-group">
                 <label className="clay-form-label">Kategori Tabungan</label>
-                <select
-                  className="clay-form-select"
+                <ClaySelect
                   value={savCategory}
-                  onChange={(e) => setSavCategory(e.target.value)}
-                >
-                  <option value="Pendidikan">Pendidikan (📚)</option>
-                  <option value="Darurat">Darurat (🛡️)</option>
-                  <option value="Kendaraan">Kendaraan (🚗)</option>
-                  <option value="Liburan">Liburan (✈️)</option>
-                  <option value="Lainnya">Lainnya (🎯)</option>
-                </select>
+                  onChange={(val) => setSavCategory(val)}
+                  options={[
+                    { value: "Pendidikan", label: "Pendidikan (📚)" },
+                    { value: "Darurat", label: "Darurat (🛡️)" },
+                    { value: "Kendaraan", label: "Kendaraan (🚗)" },
+                    { value: "Liburan", label: "Liburan (✈️)" },
+                    { value: "Lainnya", label: "Lainnya (🎯)" },
+                  ]}
+                />
               </div>
 
               <div className="clay-form-group">
@@ -971,17 +1079,17 @@ export default function FinancePage({
 
               <div className="clay-form-group">
                 <label className="clay-form-label">Kategori Pengeluaran</label>
-                <select
-                  className="clay-form-select"
+                <ClaySelect
                   value={recCategory}
-                  onChange={(e) => setRecCategory(e.target.value)}
-                >
-                  <option value="Listrik">Listrik (⚡)</option>
-                  <option value="Internet">Internet (📶)</option>
-                  <option value="Kost">Kost (🏠)</option>
-                  <option value="Langganan">Langganan (🎬)</option>
-                  <option value="Lainnya">Lainnya (💡)</option>
-                </select>
+                  onChange={(val) => setRecCategory(val)}
+                  options={[
+                    { value: "Listrik", label: "Listrik (⚡)" },
+                    { value: "Internet", label: "Internet (📶)" },
+                    { value: "Kost", label: "Kost (🏠)" },
+                    { value: "Langganan", label: "Langganan (🎬)" },
+                    { value: "Lainnya", label: "Lainnya (💡)" },
+                  ]}
+                />
               </div>
 
               <div className="clay-form-group">

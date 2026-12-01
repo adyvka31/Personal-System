@@ -3,7 +3,9 @@ import { getStroke } from "perfect-freehand";
 import { jsPDF } from "jspdf";
 import { db } from "../firebase";
 import { doc, getDoc, setDoc } from "firebase/firestore";
-import { notifySuccess, notifyWarning, notifyError } from "../utils/notification";
+import { notifySuccess, notifyDelete, notifyWarning, notifyError } from "../utils/notification";
+import { askConfirm } from "../utils/confirmDialog";
+import ClaySelect from "../components/ClaySelect";
 
 import templateKiri1Img from "../assets/template-kertas-kiri1.png";
 import templateKanan1Img from "../assets/template-kertas-kanan1.png";
@@ -970,16 +972,19 @@ export default function LabWritePage({
     setElements((p) => p.slice(0, -1));
   }
 
-  function handleClearAll() {
-    if (
-      window.confirm(
-        "Hapus seluruh tulisan, diagram, dan garis di dokumen ini?",
-      )
-    ) {
+  async function handleClearAll() {
+    const confirmed = await askConfirm({
+      title: "Bersihkan Seluruh Kanvas?",
+      message: "Seluruh tulisan, diagram, dan garis di dokumen ini akan dihapus permanen.",
+      confirmText: "Ya, Hapus Semua",
+      variant: "danger",
+    });
+    if (confirmed) {
       setElements([]);
       setSelectedId(null);
       setActiveTextId(null);
       setGuideLines({ horizontal: [], vertical: [] });
+      notifyDelete("Seluruh elemen di dokumen telah dihapus.", "Kanvas Dibersihkan 🗑️");
     }
   }
 
@@ -1115,19 +1120,22 @@ export default function LabWritePage({
     setActivePageId(newPages[0].id);
   }
 
-  function handleDeletePage(pageIdToDelete) {
+  async function handleDeletePage(pageIdToDelete) {
     const totalPages = pagesLayout.reduce(
       (acc, row) => acc + row.pages.length,
       0,
     );
     if (totalPages <= 1) {
-      notifyWarning("Batas Halaman", "Minimal harus ada 1 halaman pada dokumen!");
+      notifyWarning("Minimal harus ada 1 halaman pada dokumen!", "Batas Halaman");
       return;
     }
-    if (
-      !window.confirm("Hapus halaman ini beserta seluruh tulisan di dalamnya?")
-    )
-      return;
+    const confirmed = await askConfirm({
+      title: "Hapus Halaman Dokumen?",
+      message: "Halaman ini beserta seluruh tulisan dan diagram di dalamnya akan dihapus.",
+      confirmText: "Ya, Hapus Halaman",
+      variant: "danger",
+    });
+    if (!confirmed) return;
     setElements((prev) => prev.filter((el) => el.pageId !== pageIdToDelete));
     if (canvasRefs.current[pageIdToDelete])
       delete canvasRefs.current[pageIdToDelete];
@@ -1144,6 +1152,7 @@ export default function LabWritePage({
         setActivePageId(remainingPages[0]);
       return updated;
     });
+    notifyDelete("Halaman dokumen berhasil dihapus.", "Halaman Dihapus 🗑️");
   }
 
   const commitActiveTextAndSwitchToSelect = () => {
@@ -2519,38 +2528,36 @@ export default function LabWritePage({
         <div className="figma-top-dock">
           <div className="dock-select-wrapper" title="Ukuran Kertas">
             <span className="dock-mini-label">Kertas:</span>
-            <select
+            <ClaySelect
+              compact
               value={paperKey}
-              onChange={(e) => setPaperKey(e.target.value)}
-              className="dock-native-select"
-            >
-              <optgroup label="Seri A (ISO)">
-                <option value="A3">A3 (29.7 × 42 cm)</option>
-                <option value="A4">A4 (21.0 × 29.7 cm)</option>
-                <option value="A5">A5 (14.8 × 21 cm)</option>
-              </optgroup>
-              <optgroup label="Seri B (ISO)">
-                <option value="B4">B4 (25.0 × 35.3 cm)</option>
-                <option value="B5">B5 (17.6 × 25 cm)</option>
-              </optgroup>
-              <optgroup label="Standar Kampus">
-                <option value="F4">F4 / Folio (21.5 × 33 cm)</option>
-                <option value="Letter">Letter (21.6 × 27.9 cm)</option>
-                <option value="Legal">Legal (21.6 × 35.6 cm)</option>
-              </optgroup>
-            </select>
+              onChange={(val) => setPaperKey(val)}
+              triggerClassName="dock-custom-select-trigger"
+              options={[
+                { value: "A3", label: "A3 (29.7 × 42 cm)", group: "Seri A (ISO)" },
+                { value: "A4", label: "A4 (21.0 × 29.7 cm)", group: "Seri A (ISO)" },
+                { value: "A5", label: "A5 (14.8 × 21 cm)", group: "Seri A (ISO)" },
+                { value: "B4", label: "B4 (25.0 × 35.3 cm)", group: "Seri B (ISO)" },
+                { value: "B5", label: "B5 (17.6 × 25 cm)", group: "Seri B (ISO)" },
+                { value: "F4", label: "F4 / Folio (21.5 × 33 cm)", group: "Standar Kampus" },
+                { value: "Letter", label: "Letter (21.6 × 27.9 cm)", group: "Standar Kampus" },
+                { value: "Legal", label: "Legal (21.6 × 35.6 cm)", group: "Standar Kampus" },
+              ]}
+            />
           </div>
 
           <div className="dock-select-wrapper" title="Template Kertas">
             <span className="dock-mini-label">Template:</span>
-            <select
+            <ClaySelect
+              compact
               value={paperTemplate}
-              onChange={(e) => setPaperTemplate(e.target.value)}
-              className="dock-native-select"
-            >
-              <option value="default">Polos</option>
-              <option value="template1">Template 1</option>
-            </select>
+              onChange={(val) => setPaperTemplate(val)}
+              triggerClassName="dock-custom-select-trigger"
+              options={[
+                { value: "default", label: "Polos" },
+                { value: "template1", label: "Template 1" },
+              ]}
+            />
           </div>
 
           <div className="dock-divider" />

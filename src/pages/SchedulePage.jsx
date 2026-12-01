@@ -8,7 +8,17 @@ import {
   updateDoc,
   doc,
 } from "firebase/firestore";
-import { notifySuccess, notifyWarning, notifyError } from "../utils/notification";
+import {
+  notifySuccess,
+  notifyEdit,
+  notifyDelete,
+  notifyReset,
+  notifyWarning,
+  notifyError,
+} from "../utils/notification";
+import { askConfirm } from "../utils/confirmDialog";
+import { formatIndoDate } from "../utils/dateFormatter";
+import ClaySelect from "../components/ClaySelect";
 
 const formatDateKey = (d) => {
   const y = d.getFullYear();
@@ -263,7 +273,8 @@ export default function SchedulePage({ warRoomConfig }) {
         dateKey: key,
         dateDisplay: cur.toLocaleDateString("id-ID", {
           day: "numeric",
-          month: "short",
+          month: "long",
+          year: "numeric",
         }),
         classes: classesForThisDay,
       });
@@ -327,14 +338,28 @@ export default function SchedulePage({ warRoomConfig }) {
     const item = scheduleList.find((s) => s.id === itemId);
     if (!item) return;
     const currentList = getItemEquipments(item);
+    const targetEq = currentList.find((eq) => eq.id === eqId);
+
+    const confirmed = await askConfirm({
+      title: "Hapus Perlengkapan?",
+      message: `Hapus "${targetEq?.label || "item perlengkapan"}" dari daftar bawaan?`,
+      confirmText: "Ya, Hapus",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     const updated = currentList.filter((eq) => eq.id !== eqId);
     try {
       await updateDoc(doc(db, "schedules", itemId), {
         equipments: updated,
       });
-      notifySuccess("Perlengkapan Dihapus", "Item perlengkapan telah dihapus.");
+      notifyDelete(
+        `Item "${targetEq?.label || "perlengkapan"}" telah dihapus.`,
+        "Perlengkapan Dihapus 🗑️",
+      );
     } catch (err) {
       console.error("Gagal menghapus perlengkapan:", err);
+      notifyError("Terjadi kesalahan saat menghapus perlengkapan.");
     }
   };
 
@@ -344,6 +369,14 @@ export default function SchedulePage({ warRoomConfig }) {
     if (!inputVal) return;
     const item = scheduleList.find((s) => s.id === itemId);
     if (!item) return;
+
+    const confirmed = await askConfirm({
+      title: "Tambah Perlengkapan?",
+      message: `Tambahkan "${inputVal}" ke daftar perlengkapan "${item.course}"?`,
+      confirmText: "Ya, Tambahkan",
+      variant: "add",
+    });
+    if (!confirmed) return;
 
     const currentList = getItemEquipments(item);
     const newItem = {
@@ -357,9 +390,13 @@ export default function SchedulePage({ warRoomConfig }) {
         equipments: updated,
       });
       setInlineEquipInput((prev) => ({ ...prev, [itemId]: "" }));
-      notifySuccess("Perlengkapan Ditambahkan", `Item "${inputVal}" berhasil ditambahkan.`);
+      notifySuccess(
+        `Item "${inputVal}" berhasil ditambahkan.`,
+        "Perlengkapan Ditambahkan ✨",
+      );
     } catch (err) {
       console.error("Gagal menambah perlengkapan:", err);
+      notifyError("Terjadi kesalahan saat menambah perlengkapan.");
     }
   };
 
@@ -378,8 +415,16 @@ export default function SchedulePage({ warRoomConfig }) {
             ? "alpha"
             : null);
 
-    // Jika mengklik status yang sudah aktif, batalkan (toggle off)
     const newStatus = currentStatus === status ? null : status;
+    const confirmed = await askConfirm({
+      title: newStatus ? `Catat Presensi "${newStatus.toUpperCase()}"?` : "Batalkan Presensi Sesi Ini?",
+      message: newStatus
+        ? `Tandai kehadiran "${item.course}" sebagai ${newStatus.toUpperCase()}?`
+        : `Hapus catatan status presensi untuk sesi "${item.course}"?`,
+      confirmText: newStatus ? "Ya, Catat" : "Ya, Batalkan",
+      variant: newStatus ? "edit" : "warning",
+    });
+    if (!confirmed) return;
 
     try {
       await updateDoc(doc(db, "schedules", itemId), {
@@ -389,28 +434,47 @@ export default function SchedulePage({ warRoomConfig }) {
         alpha: newStatus === "alpha" ? 1 : 0,
       });
       if (newStatus) {
-        notifySuccess(
-          "Presensi Dicatat",
-          `Presensi sesi ini: ${newStatus.toUpperCase()}`,
+        notifyEdit(
+          `Presensi sesi "${item.course}": ${newStatus.toUpperCase()}`,
+          "Presensi Dicatat ✅",
         );
       } else {
-        notifySuccess("Presensi Dibatalkan", "Status presensi sesi ini dihapus.");
+        notifyReset(
+          `Status presensi sesi "${item.course}" telah dibatalkan.`,
+          "Presensi Dibatalkan 🔄",
+        );
       }
     } catch (err) {
       console.error("Gagal update presensi:", err);
-      notifyError("Gagal Presensi", "Terjadi kesalahan saat mencatat presensi.");
+      notifyError("Terjadi kesalahan saat mencatat presensi.", "Gagal Presensi");
     }
   };
 
   // 6. TOGGLE STATUS SELESAI UNTUK KEGIATAN KESEHARIAN / UMUM
   const handleToggleActivityCompletion = async (itemId, currentCompleted) => {
+    const item = scheduleList.find((s) => s.id === itemId);
+    const nextVal = !currentCompleted;
+    const confirmed = await askConfirm({
+      title: nextVal ? "Tandai Kegiatan Selesai?" : "Batalkan Status Selesai?",
+      message: nextVal
+        ? `Tandai "${item?.course || "kegiatan ini"}" sudah selesai dilakukan?`
+        : `Kembalikan status "${item?.course || "kegiatan ini"}" menjadi terjadwal?`,
+      confirmText: "Ya, Konfirmasi",
+      variant: nextVal ? "add" : "warning",
+    });
+    if (!confirmed) return;
+
     try {
-      const nextVal = !currentCompleted;
       await updateDoc(doc(db, "schedules", itemId), {
         isCompleted: nextVal,
       });
       if (nextVal) {
-        notifySuccess("Kegiatan Selesai", "Keren! Kegiatan telah ditandai selesai 🎉");
+        notifySuccess(
+          `Kegiatan "${item?.course || ""}" telah ditandai selesai 🎉`,
+          "Kegiatan Selesai ✨",
+        );
+      } else {
+        notifyReset("Status kegiatan dikembalikan ke Terjadwal.", "Status Diubah 🔄");
       }
     } catch (err) {
       console.error("Gagal toggle status kegiatan:", err);
@@ -532,6 +596,14 @@ export default function SchedulePage({ warRoomConfig }) {
     e.preventDefault();
     if (!tplName.trim()) return;
 
+    const confirmed = await askConfirm({
+      title: "Simpan Template Mata Kuliah?",
+      message: `Tambahkan "${tplName.trim()}" ke Katalog Template Mata Kuliah?`,
+      confirmText: "Ya, Simpan Template",
+      variant: "add",
+    });
+    if (!confirmed) return;
+
     const newTemplate = {
       name: tplName.trim(),
       room: tplRoom.trim() || "Ruang Kelas",
@@ -563,8 +635,8 @@ export default function SchedulePage({ warRoomConfig }) {
       setTplEquipments([]);
       setTplEquipInput("");
       notifySuccess(
-        "Template Tersimpan",
-        `Template "${newTemplate.name}" berhasil ditambahkan!`,
+        `Template "${newTemplate.name}" berhasil ditambahkan ke katalog!`,
+        "Template Tersimpan ✨",
       );
     } catch (err) {
       console.error("Gagal simpan template di Firestore:", err);
@@ -573,13 +645,22 @@ export default function SchedulePage({ warRoomConfig }) {
       setCourseTemplates(updatedTpls);
       localStorage.setItem("course_templates", JSON.stringify(updatedTpls));
       notifySuccess(
-        "Template Tersimpan",
         `Template "${newTemplate.name}" berhasil disimpan secara lokal!`,
+        "Template Tersimpan ✨",
       );
     }
   };
 
   const handleDeleteCourseTemplate = async (tplId) => {
+    const targetTpl = courseTemplates.find((t) => t.id === tplId);
+    const confirmed = await askConfirm({
+      title: "Hapus Template Mata Kuliah?",
+      message: `Template "${targetTpl?.name || "ini"}" akan dihapus dari katalog.`,
+      confirmText: "Ya, Hapus Template",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     try {
       await deleteDoc(doc(db, "course_templates", tplId));
     } catch (err) {
@@ -588,7 +669,10 @@ export default function SchedulePage({ warRoomConfig }) {
     const updated = courseTemplates.filter((t) => t.id !== tplId);
     setCourseTemplates(updated);
     localStorage.setItem("course_templates", JSON.stringify(updated));
-    notifySuccess("Template Dihapus", "Template mata kuliah berhasil dihapus.");
+    notifyDelete(
+      `Template "${targetTpl?.name || ""}" berhasil dihapus.`,
+      "Template Dihapus 🗑️",
+    );
   };
 
   // 9. HANDLER TAMBAH JADWAL TUNGGAL
@@ -612,6 +696,14 @@ export default function SchedulePage({ warRoomConfig }) {
   const handleSaveSingleSchedule = async (e) => {
     e.preventDefault();
     if (!courseName.trim()) return;
+
+    const confirmed = await askConfirm({
+      title: "Tambahkan Jadwal Ini?",
+      message: `Simpan jadwal "${courseName.trim()}" pada ${formatIndoDate(singleTargetDateKey, singleTargetDayName)}?`,
+      confirmText: "Ya, Simpan Jadwal",
+      variant: "add",
+    });
+    if (!confirmed) return;
 
     try {
       const formattedTime = `${startTime} - ${endTime}`;
@@ -668,12 +760,12 @@ export default function SchedulePage({ warRoomConfig }) {
 
       setIsSingleModalOpen(false);
       notifySuccess(
-        "Jadwal Ditambahkan",
-        `Berhasil menambahkan "${courseName.trim()}"!`,
+        `Berhasil menambahkan "${courseName.trim()}" ke kalender!`,
+        "Jadwal Ditambahkan ✨",
       );
     } catch (err) {
       console.error("Gagal menyimpan jadwal:", err);
-      notifyError("Gagal Menyimpan", "Terjadi kesalahan saat menyimpan jadwal.");
+      notifyError("Terjadi kesalahan saat menyimpan jadwal.", "Gagal Menyimpan");
     }
   };
 
@@ -742,11 +834,19 @@ export default function SchedulePage({ warRoomConfig }) {
 
     if (targetDates.length === 0) {
       notifyWarning(
-        "Pilih Tanggal",
         "Pilih minimal 1 tanggal untuk mengisi jadwal!",
+        "Pilih Tanggal",
       );
       return;
     }
+
+    const confirmed = await askConfirm({
+      title: "Terapkan Jadwal Rutin?",
+      message: `Tambahkan "${courseName.trim()}" ke ${targetDates.length} tanggal sekaligus?`,
+      confirmText: "Ya, Terapkan",
+      variant: "add",
+    });
+    if (!confirmed) return;
 
     try {
       const formattedTime = `${startTime} - ${endTime}`;
@@ -807,14 +907,14 @@ export default function SchedulePage({ warRoomConfig }) {
 
       setIsRoutineModalOpen(false);
       notifySuccess(
-        "Jadwal Tersimpan",
         `Berhasil menambahkan jadwal ke ${targetDates.length} tanggal!`,
+        "Jadwal Rutin Tersimpan ✨",
       );
     } catch (err) {
       console.error("Gagal menyimpan jadwal rutin:", err);
       notifyError(
-        "Gagal Menyimpan",
         "Terjadi kesalahan saat menyimpan jadwal rutin.",
+        "Gagal Menyimpan",
       );
     }
   };
@@ -842,9 +942,17 @@ export default function SchedulePage({ warRoomConfig }) {
     );
 
     if (targetDates.length === 0) {
-      notifyWarning("Pilih Tanggal", "Pilih minimal 1 tanggal tujuan salin!");
+      notifyWarning("Pilih minimal 1 tanggal tujuan salin!", "Pilih Tanggal");
       return;
     }
+
+    const confirmed = await askConfirm({
+      title: "Salin & Tempel Jadwal?",
+      message: `Gandakan "${itemToCopy.course}" ke ${targetDates.length} tanggal tujuan?`,
+      confirmText: "Ya, Salin Jadwal",
+      variant: "add",
+    });
+    if (!confirmed) return;
 
     try {
       const promises = targetDates.map((target) => {
@@ -879,12 +987,12 @@ export default function SchedulePage({ warRoomConfig }) {
       await Promise.all(promises);
       setIsCopyModalOpen(false);
       notifySuccess(
-        "Jadwal Disalin",
         `Jadwal "${itemToCopy.course}" berhasil disalin ke ${targetDates.length} tanggal!`,
+        "Jadwal Disalin ✨",
       );
     } catch (err) {
       console.error("Gagal menyalin jadwal:", err);
-      notifyError("Gagal Menyalin", "Terjadi kesalahan saat menyalin jadwal.");
+      notifyError("Terjadi kesalahan saat menyalin jadwal.", "Gagal Menyalin");
     }
   };
 
@@ -908,6 +1016,14 @@ export default function SchedulePage({ warRoomConfig }) {
   const handleSaveEditSchedule = async (e) => {
     e.preventDefault();
     if (!editingItem || !editCourseName.trim()) return;
+
+    const confirmed = await askConfirm({
+      title: "Simpan Perubahan Jadwal?",
+      message: `Perbarui seluruh data untuk "${editCourseName.trim()}"?`,
+      confirmText: "Ya, Perbarui",
+      variant: "edit",
+    });
+    if (!confirmed) return;
 
     try {
       const d = new Date(editDateKey);
@@ -939,21 +1055,36 @@ export default function SchedulePage({ warRoomConfig }) {
 
       setIsEditModalOpen(false);
       setEditingItem(null);
-      notifySuccess("Jadwal Diperbarui", "Seluruh perubahan jadwal berhasil disimpan!");
+      notifyEdit(
+        `Seluruh perubahan "${editCourseName.trim()}" berhasil disimpan!`,
+        "Jadwal Diperbarui ✏️",
+      );
     } catch (err) {
       console.error("Gagal update jadwal:", err);
-      notifyError("Gagal Memperbarui", "Terjadi kesalahan saat memperbarui jadwal.");
+      notifyError("Terjadi kesalahan saat memperbarui jadwal.", "Gagal Memperbarui");
     }
   };
 
   // 14. HAPUS JADWAL
   const handleDeleteScheduleItem = async (itemId) => {
+    const item = scheduleList.find((s) => s.id === itemId);
+    const confirmed = await askConfirm({
+      title: "Hapus Jadwal Kegiatan?",
+      message: `Jadwal "${item?.course || "ini"}" akan dihapus secara permanen dari kalender.`,
+      confirmText: "Ya, Hapus Jadwal",
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
     try {
       await deleteDoc(doc(db, "schedules", itemId));
-      notifySuccess("Jadwal Dihapus", "Jadwal kegiatan telah dihapus.");
+      notifyDelete(
+        `Jadwal "${item?.course || "kegiatan"}" telah dihapus.`,
+        "Jadwal Dihapus 🗑️",
+      );
     } catch (error) {
       console.error("Gagal menghapus jadwal:", error);
-      notifyError("Gagal Menghapus", error.message);
+      notifyError(error.message, "Gagal Menghapus");
     }
   };
 
@@ -1001,7 +1132,7 @@ export default function SchedulePage({ warRoomConfig }) {
             }}
           >
             <button
-              className="clay-btn-secondary"
+              className="pomodoro-reset-btn"
               onClick={() => setIsTemplateModalOpen(true)}
               title="Katalog Template Mata Kuliah & Jadwal"
             >
@@ -1161,7 +1292,7 @@ export default function SchedulePage({ warRoomConfig }) {
 
                           <div style={{ display: "flex", gap: "5px" }}>
                             <button
-                              className="hub-btn-icon-copy"
+                              className="hub-btn-icon-edit"
                               onClick={() => handleOpenEditModal(c)}
                               title="Edit jadwal lengkap"
                             >
@@ -1396,9 +1527,9 @@ export default function SchedulePage({ warRoomConfig }) {
                 <div>
                   <h3 className="clay-card-title">Tambah Jadwal Baru</h3>
                   <p className="clay-card-subtitle">
-                    Untuk hari{" "}
+                    Untuk{" "}
                     <strong>
-                      {singleTargetDayName} ({singleTargetDateKey})
+                      {formatIndoDate(singleTargetDateKey, singleTargetDayName)}
                     </strong>
                   </p>
                 </div>
@@ -1449,21 +1580,18 @@ export default function SchedulePage({ warRoomConfig }) {
                   <label className="clay-form-label">
                     ⚡ Gunakan Template Mata Kuliah (Opsional)
                   </label>
-                  <select
-                    className="clay-form-input"
+                  <ClaySelect
                     value={selectedTemplateId}
-                    onChange={(e) =>
-                      handleSelectCourseTemplate(e.target.value, false)
-                    }
-                  >
-                    <option value="">-- Buat Baru / Pilih Template --</option>
-                    {courseTemplates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.room || "Lab/Kelas"} • Min{" "}
-                        {t.minAttendance || 75}%)
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => handleSelectCourseTemplate(val, false)}
+                    placeholder="-- Buat Baru / Pilih Template --"
+                    options={[
+                      { value: "", label: "-- Buat Baru / Pilih Template --" },
+                      ...courseTemplates.map((t) => ({
+                        value: t.id,
+                        label: `${t.name} (${t.room || "Lab/Kelas"} • Min ${t.minAttendance || 75}%)`,
+                      })),
+                    ]}
+                  />
                 </div>
               )}
 
@@ -1582,10 +1710,6 @@ export default function SchedulePage({ warRoomConfig }) {
                     onChange={(e) => setMinAttendance(Number(e.target.value))}
                     style={{ width: "100%", accentColor: "#7c3aed" }}
                   />
-                  <span style={{ fontSize: "10.5px", color: "#64748b" }}>
-                    Digunakan untuk peringatan dini jatah absen & syarat UAS
-                    (default 75%).
-                  </span>
                 </div>
               )}
 
@@ -1623,10 +1747,10 @@ export default function SchedulePage({ warRoomConfig }) {
                     </span>
                   )}
                 </div>
-                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                <div className="modal-equip-input-row">
                   <input
                     type="text"
-                    className="clay-form-input"
+                    className="clay-form-input modal-equip-input"
                     placeholder="+ Tambah nama perlengkapan..."
                     value={newEquipInput}
                     onChange={(e) => setNewEquipInput(e.target.value)}
@@ -1649,8 +1773,7 @@ export default function SchedulePage({ warRoomConfig }) {
                   />
                   <button
                     type="button"
-                    className="clay-btn-secondary"
-                    style={{ padding: "6px 14px", flexShrink: 0 }}
+                    className="clay-btn-secondary modal-equip-add-btn"
                     onClick={() => {
                       if (newEquipInput.trim()) {
                         setFormEquipments([
@@ -1725,9 +1848,6 @@ export default function SchedulePage({ warRoomConfig }) {
                   <h3 className="clay-card-title">
                     Tambah Jadwal Rutin & Massal
                   </h3>
-                  <p className="clay-card-subtitle">
-                    Isi jadwal ke banyak tanggal sekaligus dalam satu klik
-                  </p>
                 </div>
               </div>
               <button
@@ -1776,21 +1896,18 @@ export default function SchedulePage({ warRoomConfig }) {
                   <label className="clay-form-label">
                     ⚡ Gunakan Template Mata Kuliah (Opsional)
                   </label>
-                  <select
-                    className="clay-form-input"
+                  <ClaySelect
                     value={selectedTemplateId}
-                    onChange={(e) =>
-                      handleSelectCourseTemplate(e.target.value, false)
-                    }
-                  >
-                    <option value="">-- Buat Baru / Pilih Template --</option>
-                    {courseTemplates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.room || "Lab/Kelas"} • Min{" "}
-                        {t.minAttendance || 75}%)
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => handleSelectCourseTemplate(val, false)}
+                    placeholder="-- Buat Baru / Pilih Template --"
+                    options={[
+                      { value: "", label: "-- Buat Baru / Pilih Template --" },
+                      ...courseTemplates.map((t) => ({
+                        value: t.id,
+                        label: `${t.name} (${t.room || "Lab/Kelas"} • Min ${t.minAttendance || 75}%)`,
+                      })),
+                    ]}
+                  />
                 </div>
               )}
 
@@ -1907,9 +2024,6 @@ export default function SchedulePage({ warRoomConfig }) {
                     onChange={(e) => setMinAttendance(Number(e.target.value))}
                     style={{ width: "100%", accentColor: "#7c3aed" }}
                   />
-                  <span style={{ fontSize: "10.5px", color: "#64748b" }}>
-                    Digunakan untuk peringatan dini jatah absen & syarat UAS (default 75%).
-                  </span>
                 </div>
               )}
 
@@ -1947,10 +2061,10 @@ export default function SchedulePage({ warRoomConfig }) {
                     </span>
                   )}
                 </div>
-                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                <div className="modal-equip-input-row">
                   <input
                     type="text"
-                    className="clay-form-input"
+                    className="clay-form-input modal-equip-input"
                     placeholder="+ Tambah nama perlengkapan..."
                     value={newEquipInput}
                     onChange={(e) => setNewEquipInput(e.target.value)}
@@ -1973,8 +2087,7 @@ export default function SchedulePage({ warRoomConfig }) {
                   />
                   <button
                     type="button"
-                    className="clay-btn-secondary"
-                    style={{ padding: "6px 14px", flexShrink: 0 }}
+                    className="clay-btn-secondary modal-equip-add-btn"
                     onClick={() => {
                       if (newEquipInput.trim()) {
                         setFormEquipments([
@@ -2414,23 +2527,22 @@ export default function SchedulePage({ warRoomConfig }) {
                   <label className="clay-form-label">
                     ⚡ Terapkan Dari Template Mata Kuliah
                   </label>
-                  <select
-                    className="clay-form-input"
-                    defaultValue=""
-                    onChange={(e) => {
-                      if (e.target.value) {
-                        handleSelectCourseTemplate(e.target.value, true);
+                  <ClaySelect
+                    value=""
+                    onChange={(val) => {
+                      if (val) {
+                        handleSelectCourseTemplate(val, true);
                       }
                     }}
-                  >
-                    <option value="">-- Pilih Template untuk Mengganti Data --</option>
-                    {courseTemplates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.room || "Ruang"} • Min{" "}
-                        {t.minAttendance || 75}%)
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="-- Pilih Template untuk Mengganti Data --"
+                    options={[
+                      { value: "", label: "-- Pilih Template untuk Mengganti Data --" },
+                      ...courseTemplates.map((t) => ({
+                        value: t.id,
+                        label: `${t.name} (${t.room || "Ruang"} • Min ${t.minAttendance || 75}%)`,
+                      })),
+                    ]}
+                  />
                 </div>
               )}
 
@@ -2586,10 +2698,10 @@ export default function SchedulePage({ warRoomConfig }) {
                   )}
                 </div>
 
-                <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+                <div className="modal-equip-input-row">
                   <input
                     type="text"
-                    className="clay-form-input"
+                    className="clay-form-input modal-equip-input"
                     placeholder="+ Tambah nama perlengkapan..."
                     value={editNewEquipInput}
                     onChange={(e) => setEditNewEquipInput(e.target.value)}
@@ -2612,8 +2724,7 @@ export default function SchedulePage({ warRoomConfig }) {
                   />
                   <button
                     type="button"
-                    className="clay-btn-secondary"
-                    style={{ padding: "6px 14px", flexShrink: 0 }}
+                    className="clay-btn-secondary modal-equip-add-btn"
                     onClick={() => {
                       if (editNewEquipInput.trim()) {
                         setEditEquipments([
@@ -2662,17 +2773,12 @@ export default function SchedulePage({ warRoomConfig }) {
           <div
             className="clay-modal-card template-manager-modal-card"
             onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: "680px" }}
           >
             <div className="clay-modal-header">
               <div className="clay-modal-title-wrap">
                 <span className="modal-icon-badge">🎓</span>
                 <div>
                   <h3 className="clay-card-title">Katalog Template Mata Kuliah</h3>
-                  <p className="clay-card-subtitle">
-                    Atur template mata kuliah beserta standar ruangan, dosen,
-                    syarat kehadiran, dan perlengkapan.
-                  </p>
                 </div>
               </div>
               <button
@@ -2689,7 +2795,10 @@ export default function SchedulePage({ warRoomConfig }) {
                 <h4 className="template-section-subhead">
                   ➕ Buat Template Mata Kuliah Baru
                 </h4>
-                <form onSubmit={handleSaveNewCourseTemplate}>
+                <form
+                  className="clay-modal-form"
+                  onSubmit={handleSaveNewCourseTemplate}
+                >
                   <div className="clay-form-group">
                     <label className="clay-form-label">
                       Nama Mata Kuliah / Praktikum
@@ -2819,12 +2928,10 @@ export default function SchedulePage({ warRoomConfig }) {
                       )}
                     </div>
 
-                    <div
-                      style={{ display: "flex", gap: "8px", marginTop: "8px" }}
-                    >
+                    <div className="modal-equip-input-row">
                       <input
                         type="text"
-                        className="clay-form-input"
+                        className="clay-form-input modal-equip-input"
                         placeholder="+ Contoh: Modul, Jas Lab, Kalkulator..."
                         value={tplEquipInput}
                         onChange={(e) => setTplEquipInput(e.target.value)}
@@ -2843,8 +2950,7 @@ export default function SchedulePage({ warRoomConfig }) {
                       />
                       <button
                         type="button"
-                        className="clay-btn-secondary"
-                        style={{ padding: "6px 14px", flexShrink: 0 }}
+                        className="clay-btn-secondary modal-equip-add-btn"
                         onClick={() => {
                           if (tplEquipInput.trim()) {
                             setTplEquipments([
@@ -2862,10 +2968,9 @@ export default function SchedulePage({ warRoomConfig }) {
 
                   <button
                     type="submit"
-                    className="clay-btn-primary"
-                    style={{ width: "100%", marginTop: "12px" }}
+                    className="clay-btn-primary tpl-submit-btn"
                   >
-                    + Simpan ke Katalog Template
+                    <span className="btn-icon">💾</span> Simpan ke Katalog Template
                   </button>
                 </form>
               </div>
