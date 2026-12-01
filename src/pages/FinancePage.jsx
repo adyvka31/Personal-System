@@ -479,14 +479,10 @@ export default function FinancePage({
     return true;
   });
 
-  const daysInCurrentMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const daysRemainingInMonth = Math.max(1, daysInCurrentMonth - now.getDate() + 1);
-  const safeToSpendDaily = Math.max(0, Math.round(currentBalance / daysRemainingInMonth));
-
   return (
     <div className="hub-view-container fade-in">
-      {/* 1. STATS SECTION (CARD PEMASUKAN, PENGELUARAN & SAFE-TO-SPEND TODAY) */}
-          <div className="clay-stats-grid finance-stats-grid-4">
+      {/* 1. STATS SECTION (KANTONG UTAMA, PEMASUKAN & PENGELUARAN) */}
+          <div className="clay-stats-grid finance-stats-grid-3">
             <div className="clay-stat-card purple-theme interactive-clay">
               <div className="clay-icon-box">🔮</div>
               <div className="clay-stat-meta">
@@ -517,20 +513,6 @@ export default function FinancePage({
                   -Rp {monthlyExpense.toLocaleString("id-ID")}
                 </span>
                 <span className="clay-stat-sub">Reset tiap awal bulan</span>
-              </div>
-            </div>
-
-            {/* FITUR 🌟 3: SAFE-TO-SPEND TODAY (ANTI TANGGAL TUA) */}
-            <div className="clay-stat-card yellow-theme interactive-clay">
-              <div className="clay-icon-box">🛡️</div>
-              <div className="clay-stat-meta">
-                <span className="hub-stat-label">Uang Jajan Aman Hari Ini</span>
-                <span className="hub-stat-value">
-                  Rp {safeToSpendDaily.toLocaleString("id-ID")}
-                </span>
-                <span className="clay-stat-sub">
-                  Sisa {daysRemainingInMonth} hari ({safeToSpendDaily >= 50000 ? "Aman" : safeToSpendDaily >= 25000 ? "Waspada" : "Ketat"})
-                </span>
               </div>
             </div>
           </div>

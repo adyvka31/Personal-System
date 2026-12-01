@@ -98,7 +98,7 @@ const PAGE_META = {
   finance: {
     title: "Keuangan & Tabungan",
     subtitle:
-      "Pencatatan kas harian, kantong tabungan impian, dan proteksi uang jajan aman",
+      "Pencatatan kas harian, kantong utama, dan target tabungan impian",
     icon: (
       <svg
         width="22"

@@ -191,28 +191,7 @@ export default function DashboardPage({
       : acc - Number(c.amount || 0);
   }, 0);
 
-  // BUDGET HARIAN AMAN / "SAFE-TO-SPEND TODAY" (ANTI TANGGAL TUA)
-  const daysInCurrentMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const daysRemainingInMonth = Math.max(1, daysInCurrentMonth - now.getDate() + 1);
-  const safeToSpendToday = Math.max(0, Math.round(netBalance / daysRemainingInMonth));
-
-  let safeSpendStatus = {
-    label: "Aman Terkendali",
-    badgeClass: "safe-green",
-    note: `${daysRemainingInMonth} hari tersisa bulan ini`,
-  };
-  if (safeToSpendToday < 25000) {
-    safeSpendStatus = {
-      label: "Waspada / Hemat",
-      badgeClass: "safe-red",
-    };
-  } else if (safeToSpendToday < 60000) {
-    safeSpendStatus = {
-      label: "Cukup / Seimbang",
-      badgeClass: "safe-yellow",
-      note: "Cukup untuk kebutuhan harian",
-    };
-  }
+  const monthlyNetFlow = incomeTotal - expenseTotal;
 
   // HITUNG HARI MENUJU D-DAY UJIAN (WAR ROOM)
   const calculateDDay = (targetDate) => {
@@ -376,9 +355,9 @@ export default function DashboardPage({
         <div className="clay-stat-card yellow-theme interactive-clay" onClick={() => onNavigate("finance")}>
           <div className="clay-icon-box">💰</div>
           <div className="clay-stat-meta">
-            <span className="clay-stat-label">Uang Jajan Aman</span>
-            <span className="clay-stat-value">Rp {safeToSpendToday.toLocaleString("id-ID")}</span>
-            <span className="clay-stat-sub">per hari ({safeSpendStatus.label})</span>
+            <span className="clay-stat-label">Kantong Utama</span>
+            <span className="clay-stat-value">Rp {netBalance.toLocaleString("id-ID")}</span>
+            <span className="clay-stat-sub">Total saldo aktif saat ini</span>
           </div>
         </div>
       </div>
@@ -389,11 +368,11 @@ export default function DashboardPage({
       <div className="dashboard-columns-layout">
         {/* ================= KOLOM KIRI ================= */}
         <div className="dashboard-col">
-          {/* SECTION 1: KEUANGAN CERDAS & BUDGET HARIAN AMAN */}
+          {/* SECTION 1: KANTONG UTAMA & ARUS KAS */}
           <div className="clay-card-3d">
             <div className="clay-card-header">
               <div>
-                <h3 className="clay-card-title">Pemasukan & Pengeluaran</h3>
+                <h3 className="clay-card-title">Kantong Utama & Arus Kas</h3>
               </div>
               <button
                 className="clay-link-action"
@@ -403,23 +382,31 @@ export default function DashboardPage({
               </button>
             </div>
 
-            {/* WIDGET FITUR 🌟 3: SAFE-TO-SPEND TODAY */}
-            <div className="safe-spend-dashboard-widget">
-              <div className="safe-spend-header">
-                <span className="safe-spend-icon">🛡️</span>
-                <div className="safe-spend-meta">
-                  <span className="safe-spend-title">Uang Jajan Aman Hari Ini</span>
-                  <span className="safe-spend-amount">
-                    Rp {safeToSpendToday.toLocaleString("id-ID")}{" "}
-                    <small className="safe-spend-unit">/ hari</small>
+            {/* WIDGET KANTONG UTAMA */}
+            <div className="main-wallet-dashboard-widget">
+              <div className="main-wallet-header">
+                <span className="main-wallet-icon">💰</span>
+                <div className="main-wallet-meta">
+                  <span className="main-wallet-title">Saldo Kantong Utama</span>
+                  <span className="main-wallet-amount">
+                    Rp {netBalance.toLocaleString("id-ID")}
                   </span>
                 </div>
-                <span className={`safe-spend-badge ${safeSpendStatus.badgeClass}`}>
-                  {safeSpendStatus.label}
+                <span
+                  className={`main-wallet-badge ${
+                    netBalance >= 0 ? "wallet-positive" : "wallet-negative"
+                  }`}
+                >
+                  {netBalance >= 0 ? "Saldo Aktif" : "Defisit"}
                 </span>
               </div>
-              <p className="safe-spend-note">
-                💡 Dihitung dari saldo utama dibagi sisa {daysRemainingInMonth} hari bulan ini.
+              <p className="main-wallet-note">
+                💡 Arus kas bulan ini:{" "}
+                <strong>
+                  {monthlyNetFlow >= 0 ? "+" : "-"}Rp{" "}
+                  {Math.abs(monthlyNetFlow).toLocaleString("id-ID")}
+                </strong>{" "}
+                dari akumulasi seluruh transaksi.
               </p>
             </div>
 
@@ -436,13 +423,6 @@ export default function DashboardPage({
                   -Rp {expenseTotal.toLocaleString("id-ID")}
                 </span>
               </div>
-            </div>
-
-            <div className="net-balance-row">
-              <span className="net-label">Saldo Kantong Utama:</span>
-              <span className="net-value">
-                Rp {netBalance.toLocaleString("id-ID")}
-              </span>
             </div>
           </div>
 
