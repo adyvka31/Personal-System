@@ -12,6 +12,7 @@ import FinancePage from "./pages/FinancePage";
 import SchedulePage from "./pages/SchedulePage";
 import NotificationToast from "./components/NotificationToast";
 import ConfirmDialog from "./components/ConfirmDialog";
+import StreakCelebrationModal from "./components/StreakCelebrationModal";
 import LoginPage from "./pages/LoginPage";
 import { getAuthSessionStatus, clearAuthSession } from "./utils/auth";
 import { getTodayDateKey, msUntilNextLocalMidnight } from "./utils/dateUtils";
@@ -118,9 +119,10 @@ export default function App() {
 
   return (
     <>
-      {/* GLOBAL CLAY NOTIFICATION TOAST & KONFIRMASI POPUPS */}
+      {/* GLOBAL CLAY NOTIFICATION TOAST, KONFIRMASI & STREAK CELEBRATION POPUPS */}
       <NotificationToast />
       <ConfirmDialog />
+      <StreakCelebrationModal />
 
       {!authUser ? (
         <LoginPage onLoginSuccess={handleLoginSuccess} />

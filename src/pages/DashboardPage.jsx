@@ -4,6 +4,7 @@ import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { formatIndoDate } from "../utils/dateFormatter";
 import { askConfirm } from "../utils/confirmDialog";
 import { notifyEdit } from "../utils/notification";
+import { igniteStreakActivity } from "../utils/streakSystem";
 import CelebrationBurst from "../components/CelebrationBurst";
 
 const INDO_DAY_NAMES = [
@@ -148,12 +149,20 @@ export default function DashboardPage({
     return () => unsub();
   }, []);
 
-  // Toggle To-Do Langsung Sinkron ke Firestore
+  // Toggle To-Do Langsung Sinkron ke Firestore + Nyalakan Streak
   const toggleTodo = async (id, currentDone) => {
+    const nextDone = !currentDone;
+    const targetTodo = dashboardTodos.find((t) => t.id === id);
     try {
       await updateDoc(doc(db, "todos", id), {
-        done: !currentDone,
+        done: nextDone,
       });
+      if (nextDone) {
+        await igniteStreakActivity({
+          source: "todo",
+          label: targetTodo?.title || "Tugas To-Do selesai",
+        });
+      }
     } catch (err) {
       console.error("Gagal memperbarui status to-do di dashboard:", err);
     }

@@ -17,6 +17,7 @@ import {
 } from "../utils/notification";
 import { askConfirm } from "../utils/confirmDialog";
 import { formatIndoDate } from "../utils/dateFormatter";
+import { igniteStreakActivity } from "../utils/streakSystem";
 import ClaySelect from "../components/ClaySelect";
 import {
   UTBK_SYLLABUS,
@@ -414,6 +415,10 @@ export default function AcademicPage({ warRoomConfig = {} }) {
         `Skor "${savedTitle}" (Rata-rata: ${avg} pts) berhasil disimpan! 🎯`,
         "Try Out Berhasil Direkam ✨"
       );
+      await igniteStreakActivity({
+        source: "tryout",
+        label: `Try Out: ${savedTitle} (${avg} pts)`,
+      });
     } catch (err) {
       console.error("Gagal menyimpan tryout:", err);
       notifyError("Gagal menyimpan data tryout. Silakan periksa koneksi internet.", "Gagal Menyimpan");

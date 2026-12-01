@@ -5,6 +5,13 @@ import {
   markAllDailyHeaderNotificationsRead,
 } from "../utils/notification";
 import { formatIndoDate } from "../utils/dateFormatter";
+import { formatDateKey, getTodayDateKey } from "../utils/dateUtils";
+import {
+  computeEffectiveStreakState,
+  subscribeStreakUpdates,
+} from "../utils/streakSystem";
+
+const STREAK_CAL_WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 
 const PAGE_META = {
   dashboard: {
@@ -150,6 +157,61 @@ export default function Header({
   onNavigate,
 }) {
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showStreakPopover, setShowStreakPopover] = useState(false);
+  const [streakCalMonth, setStreakCalMonth] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+  const [streakState, setStreakState] = useState(() =>
+    computeEffectiveStreakState(),
+  );
+  const streakWrapperRef = useRef(null);
+
+  const streakCalendarData = useMemo(() => {
+    const year = streakCalMonth.getFullYear();
+    const month = streakCalMonth.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const startOffset = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+    const startDate = new Date(year, month, 1 - startOffset);
+    const activeSet = new Set(streakState.activeDates || []);
+    const todayKey = getTodayDateKey();
+
+    const rawCells = [];
+    for (let i = 0; i < totalCells; i += 1) {
+      const cellDate = new Date(startDate);
+      cellDate.setDate(startDate.getDate() + i);
+      const dateKey = formatDateKey(cellDate);
+      rawCells.push({
+        dateKey,
+        dayNum: cellDate.getDate(),
+        isCurrentMonth: cellDate.getMonth() === month,
+        isToday: dateKey === todayKey,
+        isActive: activeSet.has(dateKey),
+        col: i % 7,
+      });
+    }
+
+    const cells = rawCells.map((cell, idx) => {
+      const prevInRow =
+        cell.col > 0 && rawCells[idx - 1] && rawCells[idx - 1].isActive;
+      const nextInRow =
+        cell.col < 6 && rawCells[idx + 1] && rawCells[idx + 1].isActive;
+      return {
+        ...cell,
+        connLeft: cell.isActive && prevInRow,
+        connRight: cell.isActive && nextInRow,
+      };
+    });
+
+    const monthTitle = streakCalMonth.toLocaleDateString("id-ID", {
+      month: "long",
+      year: "numeric",
+    });
+
+    return { cells, monthTitle };
+  }, [streakCalMonth, streakState.activeDates]);
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState("all");
@@ -192,11 +254,29 @@ export default function Header({
         setIsSearchOpen(true);
       } else if (e.key === "Escape") {
         setIsSearchOpen(false);
+        setShowNotifications(false);
+        setShowStreakPopover(false);
         searchInputRef.current?.blur();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Sinkronisasi realtime Daily Streak System
+  useEffect(() => {
+    return subscribeStreakUpdates(setStreakState);
+  }, []);
+
+  // Tutup popover streak ketika klik di luar
+  useEffect(() => {
+    const handleOutsideStreak = (e) => {
+      if (streakWrapperRef.current && !streakWrapperRef.current.contains(e.target)) {
+        setShowStreakPopover(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideStreak);
+    return () => document.removeEventListener("mousedown", handleOutsideStreak);
   }, []);
 
   // Tutup dropdown pencarian ketika klik di luar
@@ -580,6 +660,7 @@ export default function Header({
     const nextState = !showNotifications;
     setShowNotifications(nextState);
     if (nextState) {
+      setShowStreakPopover(false);
       markAllDailyHeaderNotificationsRead();
     }
   };
@@ -856,6 +937,145 @@ export default function Header({
                 </span>
                 <span className="search-footer-esc">ESC untuk tutup</span>
               </div>
+            </div>
+          )}
+        </div>
+
+        {/* Badge Daily Streak 3D (Menyala saat menyelesaikan Tugas, Try Out, Pomodoro, atau Timer) */}
+        <div className="streak-wrapper" ref={streakWrapperRef}>
+          <button
+            type="button"
+            className={`header-streak-badge ${streakState.isLitToday ? "is-lit" : streakState.isAtRisk ? "is-risk" : "is-dimmed"}`}
+            onClick={() => {
+              const nextOpen = !showStreakPopover;
+              if (nextOpen) {
+                const now = new Date();
+                setStreakCalMonth(new Date(now.getFullYear(), now.getMonth(), 1));
+              }
+              setShowStreakPopover(nextOpen);
+              setShowNotifications(false);
+            }}
+            title={
+              streakState.isLitToday
+                ? `Streak menyala ${streakState.currentStreak} hari berturut-turut!`
+                : "Streak hari ini belum menyala"
+            }
+          >
+            <span className="streak-flame-icon">
+              {streakState.isLitToday ? "🔥" : streakState.isAtRisk ? "🕯️" : "🔥"}
+            </span>
+            <span className="streak-count-num">{streakState.currentStreak}</span>
+            <span className="streak-count-label">Hari</span>
+          </button>
+
+          {showStreakPopover && (
+            <div className="streak-popover fade-in">
+              <div className="streak-popover-header">
+                <div className="streak-header-left">
+                  <span className="streak-header-flame">
+                    {streakState.isLitToday ? "🔥" : "🕯️"}
+                  </span>
+                  <div>
+                    <div className="streak-header-title">
+                      {streakState.currentStreak > 0
+                        ? `${streakState.currentStreak} Hari Streak`
+                        : "Belum Ada Streak"}
+                    </div>
+                    <div className="streak-header-sub">
+                      {streakState.isLitToday
+                        ? "Api hari ini sudah menyala! ✨"
+                        : streakState.isAtRisk
+                          ? "Nyalakan hari ini agar streak tetap tersambung!"
+                          : "Selesaikan aktivitas hari ini untuk memulai streak."}
+                    </div>
+                  </div>
+                </div>
+                <span className="streak-best-pill" title="Rekor beruntun terlama">
+                  🏆 {streakState.longestStreak}h
+                </span>
+              </div>
+
+              {/* Kalender Mini Gaya Duolingo dengan Jalur Streak Menyambung */}
+              <div className="streak-cal-card">
+                <div className="streak-cal-nav">
+                  <button
+                    type="button"
+                    className="cal-nav-btn streak-cal-nav-btn"
+                    onClick={() =>
+                      setStreakCalMonth(
+                        (m) => new Date(m.getFullYear(), m.getMonth() - 1, 1),
+                      )
+                    }
+                    title="Bulan Sebelumnya"
+                  >
+                    &lt;
+                  </button>
+                  <span className="streak-cal-month-label">
+                    {streakCalendarData.monthTitle}
+                  </span>
+                  <button
+                    type="button"
+                    className="cal-nav-btn streak-cal-nav-btn"
+                    onClick={() =>
+                      setStreakCalMonth(
+                        (m) => new Date(m.getFullYear(), m.getMonth() + 1, 1),
+                      )
+                    }
+                    title="Bulan Selanjutnya"
+                  >
+                    &gt;
+                  </button>
+                </div>
+
+                <div className="streak-cal-weekdays">
+                  {STREAK_CAL_WEEKDAYS.map((d) => (
+                    <span key={d}>{d}</span>
+                  ))}
+                </div>
+
+                <div className="streak-cal-grid">
+                  {streakCalendarData.cells.map((cell) => {
+                    const shapeClass = !cell.isActive
+                      ? ""
+                      : cell.connLeft && cell.connRight
+                        ? "streak-seg-mid"
+                        : cell.connLeft
+                          ? "streak-seg-end"
+                          : cell.connRight
+                            ? "streak-seg-start"
+                            : "streak-seg-single";
+
+                    return (
+                      <div
+                        key={`scal-${cell.dateKey}`}
+                        className={`streak-cal-cell ${!cell.isCurrentMonth ? "is-muted" : ""} ${cell.isToday ? "is-today" : ""} ${cell.isActive ? "is-active" : ""} ${shapeClass}`}
+                        title={
+                          cell.isActive
+                            ? `Streak menyala • ${formatIndoDate(cell.dateKey)}`
+                            : formatIndoDate(cell.dateKey)
+                        }
+                      >
+                        <span className="streak-cal-num">{cell.dayNum}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {(streakState.todayActivities || []).length > 0 && (
+                <div className="streak-log-box">
+                  <span className="streak-section-label">Menyala Hari Ini Lewat</span>
+                  <div className="streak-log-list">
+                    {streakState.todayActivities.slice(0, 3).map((act) => (
+                      <div key={act.id} className="streak-log-row">
+                        <span className="streak-log-dot" />
+                        <span className="streak-log-label">{act.label}</span>
+                        <span className="streak-log-time">{act.timeStr}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

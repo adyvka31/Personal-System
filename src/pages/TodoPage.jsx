@@ -18,6 +18,7 @@ import {
 } from "../utils/notification";
 import ClaySelect from "../components/ClaySelect";
 import TodoCalendarView from "../components/TodoCalendarView";
+import { igniteStreakActivity } from "../utils/streakSystem";
 
 // =========================================================================
 // HELPER NADA DERING (WEB AUDIO API) & NOTIFIKASI DESKTOP
@@ -202,12 +203,16 @@ export default function TodoPage({
             if (prev <= 1) {
               setIsTimerRunning(false);
 
-              // Eksekusi Bunyi Dering dan Notifikasi Desktop
+              // Eksekusi Bunyi Dering, Notifikasi Desktop & Nyalakan Streak
               if (timerMode === "focus") {
                 const sessionMins = durations.focus || 25;
                 if (setDeepWorkMinutes) {
                   setDeepWorkMinutes((prev) => prev + sessionMins);
                 }
+                igniteStreakActivity({
+                  source: "pomodoro",
+                  label: `Deep Work Pomodoro (${sessionMins} menit)`,
+                });
                 playTimerChime("focus");
                 sendDesktopNotification(
                   "Sesi Fokus Selesai! 🎉",
@@ -259,6 +264,28 @@ export default function TodoPage({
       setTimeLeft(durations[timerMode] * 60);
     }
     notifyReset("Timer fokus telah direset ke waktu awal.", "Timer Direset 🔄");
+  };
+
+  const handleRecordStopwatchSession = async () => {
+    if (stopwatchSeconds < 60) return;
+    const learnedMins = Math.max(1, Math.floor(stopwatchSeconds / 60));
+    const confirmed = await askConfirm({
+      title: "Catat Sesi Belajar Timer?",
+      message: `Simpan ${learnedMins} menit belajar menggunakan Timer dan nyalakan streak harianmu?`,
+      confirmText: "Ya, Catat & Nyalakan",
+      variant: "add",
+    });
+    if (!confirmed) return;
+
+    setIsTimerRunning(false);
+    setStopwatchSeconds(0);
+    if (setDeepWorkMinutes) {
+      setDeepWorkMinutes((prev) => Math.max(0, prev + learnedMins));
+    }
+    await igniteStreakActivity({
+      source: "timer",
+      label: `Belajar dengan Timer (${learnedMins} menit)`,
+    });
   };
 
   const handleSaveDuration = async (e) => {
@@ -329,13 +356,21 @@ export default function TodoPage({
     }
   };
 
-  // 6. UPDATE STATUS SELESAI (CHECKBOX)
+  // 6. UPDATE STATUS SELESAI (CHECKBOX) + TRIGGER STREAK HARIAN
   const handleToggleDone = async (id, currentDoneStatus) => {
+    const nextDone = !currentDoneStatus;
+    const targetTodo = todos.find((t) => t.id === id);
     try {
       const todoRef = doc(db, "todos", id);
       await updateDoc(todoRef, {
-        done: !currentDoneStatus,
+        done: nextDone,
       });
+      if (nextDone) {
+        await igniteStreakActivity({
+          source: "todo",
+          label: targetTodo?.title || "Tugas To-Do selesai",
+        });
+      }
     } catch (error) {
       console.error("Gagal memperbarui status tugas:", error);
     }
@@ -797,6 +832,16 @@ export default function TodoPage({
               >
                 {isTimerRunning ? "⏸ Jeda" : "▶ Mulai"}
               </button>
+              {timerMode === "stopwatch" && stopwatchSeconds >= 60 && (
+                <button
+                  type="button"
+                  className="clay-btn-primary pomodoro-record-btn"
+                  onClick={handleRecordStopwatchSession}
+                  title="Catat sesi belajar Timer ke Jam Fokus & Nyalakan Streak"
+                >
+                  ✅ Catat ({Math.floor(stopwatchSeconds / 60)}m)
+                </button>
+              )}
               <button
                 className="pomodoro-reset-btn"
                 onClick={handleResetTimer}
