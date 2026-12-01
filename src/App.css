@@ -12061,14 +12061,25 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 /* Responsivitas Halaman Login */
+@media (max-width: 1360px) {
+  .login-form-pane {
+    max-width: 500px;
+    padding: 28px 64px 28px 0;
+  }
+  .login-form-card {
+    max-width: 416px;
+  }
+}
+
 @media (max-width: 960px) {
   .login-page-fullscreen {
-    grid-template-columns: 1fr;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
     height: auto;
     min-height: 100vh;
     overflow-y: auto;
     padding: 20px 16px 36px 16px;
-    gap: 18px;
   }
   .login-illustration-backdrop {
     height: 360px;
@@ -12078,24 +12089,13 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     object-position: center bottom;
   }
   .login-illustration-fade {
-    background: linear-gradient(to bottom, rgba(251, 247, 249, 0.6) 0%, rgba(251, 247, 249, 0.2) 55%, #fbf7f9 100%);
-  }
-  .login-showcase-pane {
-    padding: 8px 8px 160px 8px;
-    align-items: center;
-    text-align: center;
-  }
-  .login-showcase-content {
-    align-items: center;
-  }
-  .login-brand-bar {
-    align-self: center;
-  }
-  .login-hero-heading {
-    font-size: 28px;
+    background: linear-gradient(to bottom, rgba(251, 247, 249, 0.2) 0%, rgba(251, 247, 249, 0.2) 55%, #fbf7f9 100%);
   }
   .login-form-pane {
-    padding: 0;
+    width: 100%;
+    max-width: 440px;
+    padding: 200px 0 0 0;
+    justify-content: center;
   }
   .login-form-card {
     height: auto;
