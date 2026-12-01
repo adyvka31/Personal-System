@@ -18,6 +18,14 @@ import { askConfirm } from "../utils/confirmDialog";
 import { formatIndoDate } from "../utils/dateFormatter";
 import ClaySelect from "../components/ClaySelect";
 
+const parseRupiahDigits = (val) => String(val || "").replace(/\D/g, "");
+
+const formatRupiahInput = (digits) => {
+  const clean = parseRupiahDigits(digits);
+  if (!clean) return "";
+  return Number(clean).toLocaleString("id-ID");
+};
+
 export default function FinancePage({
   financeRecords = [],
   setFinanceRecords,
@@ -210,11 +218,12 @@ export default function FinancePage({
   // Handler Transaksi Kas
   const handleAddFinance = async (e) => {
     e.preventDefault();
-    if (!finTitle.trim() || !finAmount) return;
+    const numericAmount = Number(parseRupiahDigits(finAmount));
+    if (!finTitle.trim() || !numericAmount) return;
 
     const confirmed = await askConfirm({
       title: finType === "income" ? "Catat Pemasukan?" : "Catat Pengeluaran?",
-      message: `${finType === "income" ? "Pemasukan" : "Pengeluaran"} "${finTitle.trim()}" sebesar Rp ${Number(finAmount).toLocaleString("id-ID")}?`,
+      message: `${finType === "income" ? "Pemasukan" : "Pengeluaran"} "${finTitle.trim()}" sebesar Rp ${numericAmount.toLocaleString("id-ID")}?`,
       confirmText: "Ya, Catat",
       variant: "add",
     });
@@ -223,7 +232,7 @@ export default function FinancePage({
     try {
       await addDoc(collection(db, "finances"), {
         title: finTitle.trim(),
-        amount: Number(finAmount),
+        amount: numericAmount,
         type: finType,
         date: new Date().toISOString().split("T")[0],
         createdAt: Date.now(),
@@ -266,11 +275,12 @@ export default function FinancePage({
   // Handler Tabungan
   const handleAddSaving = async (e) => {
     e.preventDefault();
-    if (!savTitle.trim() || !savTarget) return;
+    const numericTarget = Number(parseRupiahDigits(savTarget));
+    if (!savTitle.trim() || !numericTarget) return;
 
     const confirmed = await askConfirm({
       title: "Buat Target Tabungan?",
-      message: `Buat target "${savTitle.trim()}" senilai Rp ${Number(savTarget).toLocaleString("id-ID")}?`,
+      message: `Buat target "${savTitle.trim()}" senilai Rp ${numericTarget.toLocaleString("id-ID")}?`,
       confirmText: "Ya, Buat Target",
       variant: "add",
     });
@@ -281,7 +291,7 @@ export default function FinancePage({
         title: savTitle.trim(),
         category: savCategory,
         current: 0,
-        target: Number(savTarget),
+        target: numericTarget,
         icon: getSavingIcon(savCategory),
         createdAt: Date.now(),
       });
@@ -406,11 +416,12 @@ export default function FinancePage({
   // Handler Pengeluaran Rutin
   const handleAddRecurring = async (e) => {
     e.preventDefault();
-    if (!recTitle.trim() || !recAmount || !recDate) return;
+    const numericRecAmount = Number(parseRupiahDigits(recAmount));
+    if (!recTitle.trim() || !numericRecAmount || !recDate) return;
 
     const confirmed = await askConfirm({
       title: "Simpan Pengeluaran Rutin?",
-      message: `Tambahkan tagihan "${recTitle.trim()}" sebesar Rp ${Number(recAmount).toLocaleString("id-ID")}?`,
+      message: `Tambahkan tagihan "${recTitle.trim()}" sebesar Rp ${numericRecAmount.toLocaleString("id-ID")}?`,
       confirmText: "Ya, Simpan",
       variant: "add",
     });
@@ -420,7 +431,7 @@ export default function FinancePage({
       await addDoc(collection(db, "recurring"), {
         title: recTitle.trim(),
         category: recCategory,
-        amount: Number(recAmount),
+        amount: numericRecAmount,
         dueDate: recDate,
         lastDeductedDate: null,
         icon: getRecurringIcon(recCategory),
@@ -916,11 +927,12 @@ export default function FinancePage({
               <div className="clay-form-group">
                 <label className="clay-form-label">Jumlah Nominal (Rp)</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   className="clay-form-input"
-                  placeholder="50000"
-                  value={finAmount}
-                  onChange={(e) => setFinAmount(e.target.value)}
+                  placeholder="50.000"
+                  value={formatRupiahInput(finAmount)}
+                  onChange={(e) => setFinAmount(parseRupiahDigits(e.target.value))}
                   required
                 />
               </div>
@@ -1010,11 +1022,12 @@ export default function FinancePage({
               <div className="clay-form-group">
                 <label className="clay-form-label">Target Nominal (Rp)</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   className="clay-form-input"
-                  placeholder="2000000"
-                  value={savTarget}
-                  onChange={(e) => setSavTarget(e.target.value)}
+                  placeholder="2.000.000"
+                  value={formatRupiahInput(savTarget)}
+                  onChange={(e) => setSavTarget(parseRupiahDigits(e.target.value))}
                   required
                 />
               </div>
@@ -1095,11 +1108,12 @@ export default function FinancePage({
               <div className="clay-form-group">
                 <label className="clay-form-label">Nominal (Rp)</label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   className="clay-form-input"
-                  placeholder="150000"
-                  value={recAmount}
-                  onChange={(e) => setRecAmount(e.target.value)}
+                  placeholder="150.000"
+                  value={formatRupiahInput(recAmount)}
+                  onChange={(e) => setRecAmount(parseRupiahDigits(e.target.value))}
                   required
                 />
               </div>
