@@ -1,0 +1,350 @@
+import { useState, useEffect, useRef } from "react";
+import { db } from "./firebase";
+import { collection, onSnapshot } from "firebase/firestore";
+import Sidebar from "./components/Sidebar";
+import Header from "./components/Header";
+import DashboardPage from "./pages/DashboardPage";
+import LabWritePage from "./pages/LabWritePage";
+import TodoPage from "./pages/TodoPage";
+import AcademicPage from "./pages/AcademicPage";
+import FinancePage from "./pages/FinancePage";
+import SchedulePage from "./pages/SchedulePage";
+import NotificationToast from "./components/NotificationToast";
+import "./utils/notification";
+import "./App.css";
+
+const ROUTE_MAP = {
+  "/dashboard": "dashboard",
+  "/laporan_praktikum": "laporan",
+  "/todolist": "todolist",
+  "/akademik": "akademik",
+  "/silabus": "akademik",
+  "/tracker": "akademik",
+  "/finance": "finance",
+  "/jadwal": "jadwal",
+};
+
+const MENU_TO_PATH = {
+  dashboard: "/dashboard",
+  laporan: "/laporan_praktikum",
+  todolist: "/todolist",
+  akademik: "/akademik",
+  finance: "/finance",
+  jadwal: "/jadwal",
+};
+
+export default function App() {
+  const [currentPath, setCurrentPath] = useState(window.location.pathname);
+  const [currentMenu, setCurrentMenu] = useState("dashboard");
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  // TARGET KAMPUS & D-DAY COUNTDOWN WAR ROOM
+  const [warRoomConfig, setWarRoomConfig] = useState(() => {
+    const saved = localStorage.getItem("warRoomConfig");
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch {
+        // fallback
+      }
+    }
+    return {
+      targetUniv: "Universitas Indonesia",
+      targetMajor: "Teknik Elektro",
+      examDate: "2027-05-15",
+      targetScore: 750,
+    };
+  });
+
+  useEffect(() => {
+    localStorage.setItem("warRoomConfig", JSON.stringify(warRoomConfig));
+  }, [warRoomConfig]);
+
+  // TRACKER JAM BELAJAR MURNI (DEEP WORK) HARI INI
+  const todayKey = new Date().toISOString().split("T")[0];
+  const [deepWorkMinutes, setDeepWorkMinutes] = useState(() => {
+    return Number(localStorage.getItem(`deepWork_${todayKey}`) || 0);
+  });
+
+  useEffect(() => {
+    localStorage.setItem(`deepWork_${todayKey}`, String(deepWorkMinutes));
+  }, [deepWorkMinutes, todayKey]);
+
+  // Status Sinkronisasi Cloud Firestore untuk Header
+  const [cloudStatus, setCloudStatus] = useState("synced"); // 'synced' | 'saving' | 'error'
+  const labWriteSaveRef = useRef(null);
+
+  const handleSaveCloud = () => {
+    if (labWriteSaveRef.current) {
+      labWriteSaveRef.current();
+    }
+  };
+
+  // SINKRONISASI ROUTING URL BROWSER
+  useEffect(() => {
+    const handleLocationChange = () => {
+      const path = window.location.pathname;
+      const matchedMenu = ROUTE_MAP[path];
+      if (matchedMenu) {
+        setCurrentPath(path);
+        setCurrentMenu(matchedMenu);
+      } else {
+        window.history.replaceState({}, "", "/dashboard");
+        setCurrentPath("/dashboard");
+        setCurrentMenu("dashboard");
+      }
+    };
+
+    handleLocationChange();
+    window.addEventListener("popstate", handleLocationChange);
+    return () => window.removeEventListener("popstate", handleLocationChange);
+  }, []);
+
+  const navigateTo = (menuKey) => {
+    const targetPath = MENU_TO_PATH[menuKey] || "/dashboard";
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({}, "", targetPath);
+      setCurrentPath(targetPath);
+    }
+    setCurrentMenu(menuKey);
+    setIsMobileMenuOpen(false);
+  };
+
+  // 1. SINKRONISASI GLOBAL TODOS DARI FIRESTORE
+  const [todos, setTodos] = useState([]);
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, "todos"),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setTodos(list);
+      },
+      (error) => {
+        console.error("Gagal sinkronisasi todos di App.jsx:", error);
+      },
+    );
+    return () => unsub();
+  }, []);
+
+  // 2. SINKRONISASI GLOBAL KEUANGAN DARI FIRESTORE
+  const [financeRecords, setFinanceRecords] = useState([]);
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, "finances"),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setFinanceRecords(list);
+      },
+      (error) => {
+        console.error("Gagal sinkronisasi finances di App.jsx:", error);
+      },
+    );
+    return () => unsub();
+  }, []);
+
+  // 3. SINKRONISASI GLOBAL JADWAL/KEGIATAN DARI FIRESTORE
+  const [schedules, setSchedules] = useState([]);
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, "schedules"),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        list.sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+        setSchedules(list);
+      },
+      (error) => {
+        console.error("Gagal sinkronisasi schedules di App.jsx:", error);
+      },
+    );
+    return () => unsub();
+  }, []);
+
+  // 4. SINKRONISASI GLOBAL CATATAN / STICKY NOTES DARI FIRESTORE
+  const [stickyNotes, setStickyNotes] = useState([]);
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, "stickyNotes"),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        setStickyNotes(list);
+      },
+      (error) => {
+        console.error("Gagal sinkronisasi stickyNotes di App.jsx:", error);
+      },
+    );
+    return () => unsub();
+  }, []);
+
+  // 5. SINKRONISASI GLOBAL TARGET TABUNGAN DARI FIRESTORE
+  const [savings, setSavings] = useState([]);
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, "savings"),
+      (snapshot) => {
+        const list = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        setSavings(list);
+      },
+      (error) => {
+        console.error("Gagal sinkronisasi savings di App.jsx:", error);
+      },
+    );
+    return () => unsub();
+  }, []);
+
+  // 3. SHARED STATES LABWRITE
+  const [paperKey, setPaperKey] = useState("A4");
+  const [paperTemplate, setPaperTemplate] = useState("default");
+  const [zoom, setZoom] = useState(1.0);
+  const [panOffset, setPanOffset] = useState({ x: 0, y: 0 });
+  const [elements, setElements] = useState([]);
+  const [pagesLayout, setPagesLayout] = useState(() => [
+    { rowId: `row_${Date.now()}`, pages: [{ id: `page_${Date.now()}` }] },
+  ]);
+  const [activePageId, setActivePageId] = useState(pagesLayout[0].pages[0].id);
+  const [pagesMarginMap, setPagesMarginMap] = useState({});
+  const [rulerConfig, setRulerConfig] = useState({
+    lengthCm: 20,
+    thickness: 58,
+    angle: 0,
+    x: 170,
+    y: 330,
+    pageId: pagesLayout[0].pages[0].id,
+  });
+  const [showPhysicalRuler, setShowPhysicalRuler] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+
+  const pendingTasks = todos.filter((t) => !t.done).length;
+
+  return (
+    <div className={`hub-app-wrapper ${isMobileMenuOpen ? "mobile-sidebar-active" : ""}`}>
+      {/* GLOBAL CLAY NOTIFICATION TOAST POPUPS */}
+      <NotificationToast />
+
+      {/* Mobile Backdrop Overlay */}
+      {isMobileMenuOpen && (
+        <div
+          className="hub-sidebar-backdrop"
+          onClick={() => setIsMobileMenuOpen(false)}
+          aria-label="Tutup menu sidebar"
+        />
+      )}
+
+      <Sidebar
+        currentMenu={currentMenu}
+        onNavigate={navigateTo}
+        isSidebarCollapsed={isSidebarCollapsed}
+        setIsSidebarCollapsed={setIsSidebarCollapsed}
+        isMobileMenuOpen={isMobileMenuOpen}
+        setIsMobileMenuOpen={setIsMobileMenuOpen}
+      />
+
+      <div className="hub-content-viewport">
+        {/* GLOBAL HEADER DENGAN TOMBOL SIMPAN CLOUD & PENCARIAN SEMUA DATA */}
+        <Header
+          currentMenu={currentMenu}
+          pendingTasks={pendingTasks}
+          cloudStatus={cloudStatus}
+          onSaveCloud={handleSaveCloud}
+          isMobileMenuOpen={isMobileMenuOpen}
+          onToggleMobileMenu={() => setIsMobileMenuOpen((prev) => !prev)}
+          todos={todos}
+          financeRecords={financeRecords}
+          schedules={schedules}
+          stickyNotes={stickyNotes}
+          savings={savings}
+          onNavigate={navigateTo}
+        />
+
+        {/* VIEWPORT KONTEN HALAMAN */}
+        <div className="hub-page-body">
+          {currentMenu === "dashboard" && (
+            <DashboardPage
+              onNavigate={navigateTo}
+              warRoomConfig={warRoomConfig}
+              setWarRoomConfig={setWarRoomConfig}
+              deepWorkMinutes={deepWorkMinutes}
+            />
+          )}
+
+          {currentMenu === "laporan" && (
+            <LabWritePage
+              paperKey={paperKey}
+              setPaperKey={setPaperKey}
+              paperTemplate={paperTemplate}
+              setPaperTemplate={setPaperTemplate}
+              zoom={zoom}
+              setZoom={setZoom}
+              panOffset={panOffset}
+              setPanOffset={setPanOffset}
+              elements={elements}
+              setElements={setElements}
+              pagesLayout={pagesLayout}
+              setPagesLayout={setPagesLayout}
+              activePageId={activePageId}
+              setActivePageId={setActivePageId}
+              pagesMarginMap={pagesMarginMap}
+              setPagesMarginMap={setPagesMarginMap}
+              rulerConfig={rulerConfig}
+              setRulerConfig={setRulerConfig}
+              showPhysicalRuler={showPhysicalRuler}
+              setShowPhysicalRuler={setShowPhysicalRuler}
+              isSidebarOpen={isSidebarOpen}
+              setIsSidebarOpen={setIsSidebarOpen}
+              cloudStatus={cloudStatus}
+              setCloudStatus={setCloudStatus}
+              saveRef={labWriteSaveRef}
+            />
+          )}
+
+          {currentMenu === "todolist" && (
+            <TodoPage
+              todos={todos}
+              setTodos={setTodos}
+              deepWorkMinutes={deepWorkMinutes}
+              setDeepWorkMinutes={setDeepWorkMinutes}
+            />
+          )}
+
+          {currentMenu === "akademik" && (
+            <AcademicPage
+              warRoomConfig={warRoomConfig}
+            />
+          )}
+
+          {currentMenu === "finance" && (
+            <FinancePage
+              financeRecords={financeRecords}
+              setFinanceRecords={setFinanceRecords}
+              warRoomConfig={warRoomConfig}
+            />
+          )}
+
+          {currentMenu === "jadwal" && (
+            <SchedulePage
+              warRoomConfig={warRoomConfig}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

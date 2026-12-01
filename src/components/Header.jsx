@@ -1,0 +1,657 @@
+import { useState, useEffect, useRef, useMemo } from "react";
+
+const PAGE_META = {
+  dashboard: {
+    title: "Dashboard & War Room",
+    subtitle:
+      "Pusat kendali impian kampus, target akademik, dan produktivitas harian",
+    icon: (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        <polyline points="9 22 9 12 15 12 15 22" />
+      </svg>
+    ),
+  },
+  laporan: {
+    title: "Studio Laporan Praktikum",
+    subtitle:
+      "Canvas penulisan laporan ilmiah dengan simulasi tinta alami & penggaris",
+    icon: (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="16" y1="13" x2="8" y2="13" />
+        <line x1="16" y1="17" x2="8" y2="17" />
+      </svg>
+    ),
+  },
+  todolist: {
+    title: "To Do List & Jam Fokus",
+    subtitle: "Manajemen tugas kuliah harian, praktikum, dan timer Pomodoro fokus",
+    icon: (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <polyline points="9 11 12 14 22 4" />
+        <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+      </svg>
+    ),
+  },
+  akademik: {
+    title: "Silabus, Try Out & Simulator IPK",
+    subtitle:
+      "Masteri silabus materi, analisis titik lemah skor Try Out UTBK, dan kalkulator IPK",
+    icon: (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+        <path d="M6 12v5c3 3 9 3 12 0v-5" />
+      </svg>
+    ),
+  },
+  finance: {
+    title: "Keuangan & Tabungan Mahasiswa",
+    subtitle:
+      "Pencatatan kas harian, kantong tabungan impian, dan proteksi uang jajan aman",
+    icon: (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
+        <line x1="1" y1="10" x2="23" y2="10" />
+      </svg>
+    ),
+  },
+  jadwal: {
+    title: "Jadwal, Agenda & Presensi",
+    subtitle: "Daftar kelas teori, praktikum, pelacak kehadiran UAS, dan perlengkapan",
+    icon: (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+      </svg>
+    ),
+  },
+};
+
+export default function Header({
+  currentMenu,
+  pendingTasks = 0,
+  cloudStatus = "synced",
+  onSaveCloud,
+  isMobileMenuOpen,
+  onToggleMobileMenu,
+  todos = [],
+  financeRecords = [],
+  schedules = [],
+  stickyNotes = [],
+  savings = [],
+  onNavigate,
+}) {
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [activeFilter, setActiveFilter] = useState("all");
+
+  const searchInputRef = useRef(null);
+  const searchWrapperRef = useRef(null);
+  const meta = PAGE_META[currentMenu] || PAGE_META.dashboard;
+
+  // Pintasan Keyboard Cmd+K / Ctrl+K & Escape
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        setIsSearchOpen(true);
+      } else if (e.key === "Escape") {
+        setIsSearchOpen(false);
+        searchInputRef.current?.blur();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Tutup dropdown pencarian ketika klik di luar
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (
+        searchWrapperRef.current &&
+        !searchWrapperRef.current.contains(e.target)
+      ) {
+        setIsSearchOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  // Filter Universal Seluruh Data (Tugas, Jadwal/Kegiatan, Keuangan, Catatan, Tabungan)
+  const searchResults = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) {
+      return {
+        all: [],
+        todos: [],
+        schedules: [],
+        finance: [],
+        notes: [],
+        savings: [],
+        total: 0,
+      };
+    }
+
+    // 1. Data Todos / Tugas Kuliah
+    const matchedTodos = (todos || [])
+      .filter((t) => {
+        return (
+          t.title?.toLowerCase().includes(q) ||
+          t.category?.toLowerCase().includes(q) ||
+          t.priority?.toLowerCase().includes(q) ||
+          t.deadline?.toLowerCase().includes(q)
+        );
+      })
+      .map((t) => ({
+        id: `todo_${t.id}`,
+        type: "todos",
+        categoryLabel: "Tugas Kuliah",
+        icon: "📌",
+        title: t.title,
+        badge: t.priority?.toUpperCase() || "TUGAS",
+        badgeClass: `priority-${t.priority || "medium"}`,
+        meta: `⏳ Deadline: ${t.deadline || "-"} • Kategori: ${t.category || "Umum"} • ${t.done ? "✅ Selesai" : "⏳ Belum Selesai"}`,
+        targetMenu: "todolist",
+      }));
+
+    // 2. Data Jadwal & Kegiatan Perkuliahan
+    const matchedSchedules = (schedules || [])
+      .filter((s) => {
+        return (
+          s.course?.toLowerCase().includes(q) ||
+          s.day?.toLowerCase().includes(q) ||
+          s.room?.toLowerCase().includes(q) ||
+          s.lecturer?.toLowerCase().includes(q) ||
+          s.time?.toLowerCase().includes(q) ||
+          s.date?.toLowerCase().includes(q)
+        );
+      })
+      .map((s) => ({
+        id: `sched_${s.id}`,
+        type: "schedules",
+        categoryLabel: "Jadwal & Kegiatan",
+        icon: "🗓️",
+        title: s.course,
+        badge: s.day || "JADWAL",
+        badgeClass: "badge-schedule",
+        meta: `⏰ ${s.time || "-"} • 📍 ${s.room || "Ruang Kelas"} • 👨‍🏫 ${s.lecturer || "Dosen"}${s.date ? ` • Tanggal: ${s.date}` : ""}`,
+        targetMenu: "jadwal",
+      }));
+
+    // 3. Data Keuangan (Pemasukan & Pengeluaran)
+    const matchedFinance = (financeRecords || [])
+      .filter((f) => {
+        const titleMatch = f.title?.toLowerCase().includes(q);
+        const amountMatch =
+          String(f.amount || "").includes(q) ||
+          (f.amount ? Number(f.amount).toLocaleString("id-ID").includes(q) : false);
+        const typeMatch =
+          f.type?.toLowerCase().includes(q) ||
+          (q === "masuk" && f.type === "income") ||
+          (q === "keluar" && f.type === "expense");
+        const dateMatch = f.date?.toLowerCase().includes(q);
+        return titleMatch || amountMatch || typeMatch || dateMatch;
+      })
+      .map((f) => {
+        const isIncome = f.type === "income";
+        return {
+          id: `fin_${f.id}`,
+          type: "finance",
+          categoryLabel: "Catatan Keuangan",
+          icon: isIncome ? "💵" : "💸",
+          title: f.title,
+          badge: isIncome ? "+Pemasukan" : "-Pengeluaran",
+          badgeClass: isIncome ? "badge-income" : "badge-expense",
+          meta: `${isIncome ? "+Rp " : "-Rp "}${Number(f.amount || 0).toLocaleString("id-ID")} • 📅 Tanggal: ${f.date || "-"}`,
+          targetMenu: "finance",
+        };
+      });
+
+    // 4. Data Catatan / Sticky Notes
+    const matchedNotes = (stickyNotes || [])
+      .filter((n) => {
+        return (
+          n.text?.toLowerCase().includes(q) || n.date?.toLowerCase().includes(q)
+        );
+      })
+      .map((n) => ({
+        id: `note_${n.id}`,
+        type: "notes",
+        categoryLabel: "Catatan & Memo",
+        icon: "📝",
+        title: n.text,
+        badge: n.date || "Memo",
+        badgeClass: `badge-note-${n.color || "yellow"}`,
+        meta: `🎨 Sticky Note (${n.color || "Kuning"}) • Dibuat: ${n.date || "-"}`,
+        targetMenu: "todolist",
+      }));
+
+    // 5. Data Target Tabungan
+    const matchedSavings = (savings || [])
+      .filter((s) => {
+        return (
+          s.title?.toLowerCase().includes(q) || s.category?.toLowerCase().includes(q)
+        );
+      })
+      .map((s) => ({
+        id: `sav_${s.id}`,
+        type: "savings",
+        categoryLabel: "Target Tabungan",
+        icon: "🎯",
+        title: s.title,
+        badge: `${Math.round(((s.current || 0) / (s.target || 1)) * 100)}%`,
+        badgeClass: "badge-savings",
+        meta: `Terkumpul Rp ${(s.current || 0).toLocaleString("id-ID")} / Target Rp ${(s.target || 0).toLocaleString("id-ID")} • Kategori: ${s.category || "Target"}`,
+        targetMenu: "finance",
+      }));
+
+    const all = [
+      ...matchedTodos,
+      ...matchedSchedules,
+      ...matchedFinance,
+      ...matchedNotes,
+      ...matchedSavings,
+    ];
+
+    return {
+      all,
+      todos: matchedTodos,
+      schedules: matchedSchedules,
+      finance: matchedFinance,
+      notes: matchedNotes,
+      savings: matchedSavings,
+      total: all.length,
+    };
+  }, [searchQuery, todos, schedules, financeRecords, stickyNotes, savings]);
+
+  const displayedResults = useMemo(() => {
+    if (activeFilter === "all") return searchResults.all;
+    if (activeFilter === "todos") return searchResults.todos;
+    if (activeFilter === "schedules") return searchResults.schedules;
+    if (activeFilter === "finance") return searchResults.finance;
+    if (activeFilter === "notes") return searchResults.notes;
+    if (activeFilter === "savings") return searchResults.savings;
+    return searchResults.all;
+  }, [searchResults, activeFilter]);
+
+  const handleSelectResult = (item) => {
+    if (onNavigate) {
+      onNavigate(item.targetMenu);
+    }
+    setIsSearchOpen(false);
+  };
+
+  const handleClearSearch = (e) => {
+    e.stopPropagation();
+    setSearchQuery("");
+    searchInputRef.current?.focus();
+  };
+
+  const notifications = [
+    {
+      id: 1,
+      title: "Deadline Praktikum Fisika",
+      time: "Besok, 23:59",
+      type: "urgent",
+    },
+    {
+      id: 2,
+      title: "Jadwal Praktikum Jaringan Komputer",
+      time: "Selasa, 09:00",
+      type: "info",
+    },
+    {
+      id: 3,
+      title: "Sisa saldo kantong utama di bawah Rp 1.000.000",
+      time: "Kemarin",
+      type: "warning",
+    },
+  ];
+
+  return (
+    <header className="clay-global-header">
+      <div className="global-header-title-box">
+        {/* Tombol Hamburger Menu untuk Layar Mobile/Tablet */}
+        <button
+          type="button"
+          className="clay-mobile-menu-btn"
+          onClick={onToggleMobileMenu}
+          aria-label={isMobileMenuOpen ? "Tutup Menu" : "Buka Menu"}
+          title="Buka Menu"
+        >
+          <svg
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+
+        <div className="global-header-title-wrap">
+          <h1 className="global-header-title">{meta.title}</h1>
+        </div>
+      </div>
+
+      <div className="global-header-actions">
+        {/* TOMBOL SIMPAN CLOUD MUNCUL KHUSUS DI HALAMAN LAPORAN */}
+        {currentMenu === "laporan" && (
+          <button
+            type="button"
+            className={`header-cloud-btn ${cloudStatus === "saving" ? "saving" : ""}`}
+            onClick={onSaveCloud}
+            disabled={cloudStatus === "saving"}
+            title="Simpan dokumen laporan ke Cloud Firestore"
+          >
+            <span className="cloud-btn-icon">
+              {cloudStatus === "saving" ? "⏳" : "☁️"}
+            </span>
+            <span className="cloud-btn-text">
+              {cloudStatus === "saving" ? "Menyimpan..." : "Simpan Cloud"}
+            </span>
+          </button>
+        )}
+
+        {/* ============================================================== */}
+        {/* FITUR SEARCH UNIVERSAL DENGAN LIVE RESULTS POPOVER */}
+        {/* ============================================================== */}
+        <div className="global-search-wrapper" ref={searchWrapperRef}>
+          <div
+            className={`clay-search-container ${isSearchOpen ? "focused" : ""}`}
+            onClick={() => {
+              setIsSearchOpen(true);
+              searchInputRef.current?.focus();
+            }}
+          >
+            <span className="clay-search-icon">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </span>
+            <input
+              ref={searchInputRef}
+              type="text"
+              placeholder="Cari kegiatan, tugas, catatan, kas..."
+              value={searchQuery}
+              onFocus={() => setIsSearchOpen(true)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                if (!isSearchOpen) setIsSearchOpen(true);
+              }}
+              className="clay-search-input"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                className="clay-search-clear-btn"
+                onClick={handleClearSearch}
+                title="Hapus pencarian"
+              >
+                ✕
+              </button>
+            ) : (
+              <kbd className="clay-search-shortcut" title="Tekan Ctrl+K / Cmd+K">
+                ⌘K
+              </kbd>
+            )}
+          </div>
+
+          {/* POPOVER HASIL PENCARIAN LIVE */}
+          {isSearchOpen && (
+            <div className="global-search-popover fade-in">
+              <div className="search-popover-header">
+                <div className="search-header-info">
+                  <span className="search-header-title">Hasil Pencarian</span>
+                  {searchQuery && (
+                    <span className="search-count-pill">
+                      {searchResults.total} ditemukan
+                    </span>
+                  )}
+                </div>
+
+                {/* Filter Kategori Tabs */}
+                {searchQuery && (
+                  <div className="search-filter-tabs">
+                    <button
+                      type="button"
+                      className={`search-tab-pill ${activeFilter === "all" ? "active" : ""}`}
+                      onClick={() => setActiveFilter("all")}
+                    >
+                      Semua ({searchResults.total})
+                    </button>
+                    {searchResults.todos.length > 0 && (
+                      <button
+                        type="button"
+                        className={`search-tab-pill ${activeFilter === "todos" ? "active" : ""}`}
+                        onClick={() => setActiveFilter("todos")}
+                      >
+                        📌 Tugas ({searchResults.todos.length})
+                      </button>
+                    )}
+                    {searchResults.schedules.length > 0 && (
+                      <button
+                        type="button"
+                        className={`search-tab-pill ${activeFilter === "schedules" ? "active" : ""}`}
+                        onClick={() => setActiveFilter("schedules")}
+                      >
+                        🗓️ Jadwal ({searchResults.schedules.length})
+                      </button>
+                    )}
+                    {searchResults.finance.length > 0 && (
+                      <button
+                        type="button"
+                        className={`search-tab-pill ${activeFilter === "finance" ? "active" : ""}`}
+                        onClick={() => setActiveFilter("finance")}
+                      >
+                        💰 Keuangan ({searchResults.finance.length})
+                      </button>
+                    )}
+                    {searchResults.notes.length > 0 && (
+                      <button
+                        type="button"
+                        className={`search-tab-pill ${activeFilter === "notes" ? "active" : ""}`}
+                        onClick={() => setActiveFilter("notes")}
+                      >
+                        📝 Catatan ({searchResults.notes.length})
+                      </button>
+                    )}
+                    {searchResults.savings.length > 0 && (
+                      <button
+                        type="button"
+                        className={`search-tab-pill ${activeFilter === "savings" ? "active" : ""}`}
+                        onClick={() => setActiveFilter("savings")}
+                      >
+                        🎯 Tabungan ({searchResults.savings.length})
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Konten Daftar Hasil Pencarian */}
+              <div className="search-results-list">
+                {!searchQuery ? (
+                  <div className="search-empty-prompt">
+                    <span className="search-prompt-icon">🔍</span>
+                    <p className="search-prompt-text">
+                      Ketik apa saja untuk mencari data secara instan
+                    </p>
+                    <span className="search-prompt-sub">
+                      Mencari seluruh jadwal kegiatan/kelas, to-do list tugas, catatan memo, transaksi kas, dan tabungan.
+                    </span>
+                  </div>
+                ) : displayedResults.length > 0 ? (
+                  displayedResults.map((item) => (
+                    <div
+                      key={item.id}
+                      className="search-result-item"
+                      onClick={() => handleSelectResult(item)}
+                    >
+                      <div className="search-item-icon-box">
+                        <span className="search-item-emoji">{item.icon}</span>
+                      </div>
+                      <div className="search-item-info">
+                        <div className="search-item-title-row">
+                          <span className="search-item-title">{item.title}</span>
+                          <span className={`search-tag-badge ${item.badgeClass}`}>
+                            {item.badge}
+                          </span>
+                        </div>
+                        <span className="search-item-meta">{item.meta}</span>
+                      </div>
+                      <span className="search-item-action">Buka →</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="search-no-results">
+                    <span className="search-no-icon">🤷‍♀️</span>
+                    <p className="search-no-text">
+                      Tidak ada data yang cocok dengan "{searchQuery}"
+                    </p>
+                    <span className="search-no-sub">
+                      Coba periksa ejaan atau gunakan kata kunci umum lainnya.
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer Bantuan */}
+              <div className="search-popover-footer">
+                <span className="search-footer-hint">
+                  💡 Tips: Klik item untuk langsung menuju ke halaman data tersebut
+                </span>
+                <span className="search-footer-esc">ESC untuk tutup</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Button Notifikasi */}
+        <div className="notif-wrapper">
+          <button
+            className="clay-btn-header-icon"
+            onClick={() => setShowNotifications(!showNotifications)}
+            title="Pemberitahuan"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            {pendingTasks > 0 && (
+              <span className="notif-badge-pill">{pendingTasks}</span>
+            )}
+          </button>
+
+          {showNotifications && (
+            <div className="notif-popover fade-in">
+              <div className="notif-popover-header">
+                <span>Pemberitahuan</span>
+                <span className="notif-count-text">
+                  {notifications.length} baru
+                </span>
+              </div>
+              <div className="notif-list">
+                {notifications.map((n) => (
+                  <div key={n.id} className="notif-item">
+                    <div className={`notif-indicator ${n.type}`} />
+                    <div className="notif-item-body">
+                      <span className="notif-item-title">{n.title}</span>
+                      <span className="notif-item-time">{n.time}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}

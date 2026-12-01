@@ -1,0 +1,205 @@
+import avatarImg from "../assets/logo.png";
+import footerImg from "../assets/logo2.png";
+
+export default function Sidebar({
+  currentMenu,
+  onNavigate,
+  isMobileMenuOpen,
+  setIsMobileMenuOpen,
+}) {
+  const handleItemClick = (menu) => {
+    onNavigate(menu);
+    if (setIsMobileMenuOpen) {
+      setIsMobileMenuOpen(false);
+    }
+  };
+
+  return (
+    <aside className={`pastel-sidebar ${isMobileMenuOpen ? "mobile-open" : ""}`}>
+      {/* Tombol Tutup Mobile */}
+      <button
+        type="button"
+        className="sidebar-mobile-close-btn"
+        onClick={() => setIsMobileMenuOpen && setIsMobileMenuOpen(false)}
+        aria-label="Tutup Menu"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+
+      {/* 1. BAGIAN PROFIL ATAS */}
+      <div className="sidebar-profile-box">
+        <div className="profile-avatar-circle">
+          <img
+            src={avatarImg}
+            alt="Avatar Emily"
+            className="profile-avatar-img"
+          />
+        </div>
+        <h3 className="sidebar-greeting">Haii, Angel! 👋🩷</h3>
+        <p className="sidebar-subtext">
+          Personal System & Dream Hub 🌸
+        </p>
+      </div>
+
+      {/* 2. MENU NAVIGASI TENGAH */}
+      <div className="sidebar-menu-list">
+        <button
+          className={`sidebar-menu-item ${currentMenu === "dashboard" ? "active" : ""}`}
+          onClick={() => handleItemClick("dashboard")}
+        >
+          <span className="menu-icon">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+              <polyline points="9 22 9 12 15 12 15 22" />
+            </svg>
+          </span>
+          <span className="menu-text">Dashboard</span>
+        </button>
+
+        <button
+          className={`sidebar-menu-item ${currentMenu === "laporan" ? "active" : ""}`}
+          onClick={() => handleItemClick("laporan")}
+        >
+          <span className="menu-icon">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+              <line x1="16" y1="13" x2="8" y2="13" />
+              <line x1="16" y1="17" x2="8" y2="17" />
+            </svg>
+          </span>
+          <span className="menu-text">Laporan Praktikum</span>
+        </button>
+
+        <button
+          className={`sidebar-menu-item ${currentMenu === "jadwal" ? "active" : ""}`}
+          onClick={() => handleItemClick("jadwal")}
+        >
+          <span className="menu-icon">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+              <line x1="16" y1="2" x2="16" y2="6" />
+              <line x1="8" y1="2" x2="8" y2="6" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </span>
+          <span className="menu-text">Jadwal & Presensi</span>
+        </button>
+
+        <button
+          className={`sidebar-menu-item ${currentMenu === "todolist" ? "active" : ""}`}
+          onClick={() => handleItemClick("todolist")}
+        >
+          <span className="menu-icon">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polyline points="9 11 12 14 22 4" />
+              <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+            </svg>
+          </span>
+          <span className="menu-text">To Do List</span>
+        </button>
+
+        <button
+          className={`sidebar-menu-item ${currentMenu === "akademik" ? "active" : ""}`}
+          onClick={() => handleItemClick("akademik")}
+        >
+          <span className="menu-icon">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M22 10v6M2 10l10-5 10 5-10 5z" />
+              <path d="M6 12v5c3 3 9 3 12 0v-5" />
+            </svg>
+          </span>
+          <span className="menu-text">Silabus & Skor</span>
+        </button>
+
+        <button
+          className={`sidebar-menu-item ${currentMenu === "finance" ? "active" : ""}`}
+          onClick={() => handleItemClick("finance")}
+        >
+          <span className="menu-icon">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
+              <line x1="1" y1="10" x2="23" y2="10" />
+            </svg>
+          </span>
+          <span className="menu-text">Keuangan & Kas</span>
+        </button>
+      </div>
+
+      {/* 3. WIDGET KARTU BAWAH 3D */}
+      <div className="sidebar-bottom-widget-3d">
+        <div className="widget-3d-icon-wrapper">
+          <img src={footerImg} alt="3D Footer Icon" className="widget-3d-img" />
+        </div>
+        <p className="widget-title">Kesayangan Kamu, 🌸</p>
+        <p className="widget-subtitle">Rafif Sava Adyvka Pratama</p>
+      </div>
+    </aside>
+  );
+}

@@ -1,0 +1,1031 @@
+import { useState, useEffect } from "react";
+import { db } from "../firebase";
+import {
+  collection,
+  onSnapshot,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+} from "firebase/firestore";
+import { notifySuccess, notifyWarning, notifyError } from "../utils/notification";
+
+export default function FinancePage({
+  financeRecords = [],
+  setFinanceRecords,
+}) {
+  const [activeTab, setActiveTab] = useState("all");
+
+  // State Modal Catat Transaksi
+  const [isFinModalOpen, setIsFinModalOpen] = useState(false);
+  const [finTitle, setFinTitle] = useState("");
+  const [finAmount, setFinAmount] = useState("");
+  const [finType, setFinType] = useState("expense");
+
+  // Preset Transaksi Kas
+  const handleApplyPreset = (title, amount, type = "expense") => {
+    setFinTitle(title);
+    setFinAmount(String(amount));
+    setFinType(type);
+  };
+
+  // State Tabungan dari Firestore
+  const [savingsList, setSavingsList] = useState([]);
+  const [isSavModalOpen, setIsSavModalOpen] = useState(false);
+  const [savTitle, setSavTitle] = useState("");
+  const [savTarget, setSavTarget] = useState("");
+  const [savCategory, setSavCategory] = useState("Pendidikan");
+
+  // State Pengeluaran Rutin dari Firestore (Berdasarkan Tanggal)
+  const [recurringList, setRecurringList] = useState([]);
+  const [isRecModalOpen, setIsRecModalOpen] = useState(false);
+  const [recTitle, setRecTitle] = useState("");
+  const [recAmount, setRecAmount] = useState("");
+  const [recDate, setRecDate] = useState(
+    new Date().toISOString().split("T")[0],
+  );
+  const [recCategory, setRecCategory] = useState("Listrik");
+
+  // 1. SINKRONISASI REALTIME TRANSAKSI KAS ('finances')
+  useEffect(() => {
+    const financesRef = collection(db, "finances");
+    const unsubscribe = onSnapshot(
+      financesRef,
+      (snapshot) => {
+        const data = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        data.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        if (setFinanceRecords) {
+          setFinanceRecords(data);
+        }
+      },
+      (error) => {
+        console.error("Gagal menyinkronkan data keuangan:", error);
+      },
+    );
+
+    return () => unsubscribe();
+  }, [setFinanceRecords]);
+
+  // 2. SINKRONISASI REALTIME TARGET TABUNGAN ('savings')
+  useEffect(() => {
+    const savingsRef = collection(db, "savings");
+    const unsubscribe = onSnapshot(
+      savingsRef,
+      (snapshot) => {
+        const data = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        data.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        setSavingsList(data);
+      },
+      (error) => {
+        console.error("Gagal menyinkronkan target tabungan:", error);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // 3. SINKRONISASI REALTIME PENGELUARAN RUTIN ('recurring')
+  useEffect(() => {
+    const recurringRef = collection(db, "recurring");
+    const unsubscribe = onSnapshot(
+      recurringRef,
+      (snapshot) => {
+        const data = snapshot.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
+        }));
+        data.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+        setRecurringList(data);
+      },
+      (error) => {
+        console.error("Gagal menyinkronkan pengeluaran rutin:", error);
+      },
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // 4. OTOMATISASI PENGELUARAN RUTIN
+  useEffect(() => {
+    if (!recurringList.length) return;
+
+    const todayStr = new Date().toISOString().split("T")[0];
+
+    recurringList.forEach(async (rec) => {
+      if (
+        rec.dueDate &&
+        todayStr >= rec.dueDate &&
+        rec.lastDeductedDate !== rec.dueDate
+      ) {
+        try {
+          await addDoc(collection(db, "finances"), {
+            title: `Tagihan Rutin: ${rec.title}`,
+            amount: Number(rec.amount),
+            type: "expense",
+            date: todayStr,
+            createdAt: Date.now(),
+          });
+
+          await updateDoc(doc(db, "recurring", rec.id), {
+            lastDeductedDate: rec.dueDate,
+          });
+        } catch (err) {
+          console.error("Gagal auto-deduct pengeluaran rutin:", err);
+        }
+      }
+    });
+  }, [recurringList]);
+
+  // 5. KALKULASI STATISTIK: RESET OTOMATIS TIAP AWAL BULAN
+  const now = new Date();
+  const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+  const namaBulan = now.toLocaleDateString("id-ID", { month: "long" });
+
+  // Pemasukan & Pengeluaran hanya dihitung dari transaksi bulan berjalan
+  const monthlyRecords = financeRecords.filter((rec) =>
+    rec.date ? rec.date.startsWith(currentYearMonth) : false,
+  );
+
+  const monthlyIncome = monthlyRecords
+    .filter((r) => r.type === "income")
+    .reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+
+  const monthlyExpense = monthlyRecords
+    .filter((r) => r.type === "expense")
+    .reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+
+  // Saldo Kantong Utama tetap dihitung dari akumulasi seluruh waktu (all-time)
+  const currentBalance = financeRecords.reduce((acc, curr) => {
+    return curr.type === "income"
+      ? acc + Number(curr.amount || 0)
+      : acc - Number(curr.amount || 0);
+  }, 0);
+
+  // Helper Ikon Tabungan
+  const getSavingIcon = (cat) => {
+    switch (cat.toLowerCase()) {
+      case "pendidikan":
+        return "📚";
+      case "darurat":
+        return "🛡️";
+      case "kendaraan":
+        return "🚗";
+      case "liburan":
+        return "✈️";
+      default:
+        return "🎯";
+    }
+  };
+
+  // Helper Ikon Pengeluaran Rutin
+  const getRecurringIcon = (cat) => {
+    switch (cat.toLowerCase()) {
+      case "listrik":
+        return "⚡";
+      case "internet":
+        return "📶";
+      case "kost":
+        return "🏠";
+      case "langganan":
+        return "🎬";
+      default:
+        return "💡";
+    }
+  };
+
+  // Handler Transaksi Kas
+  const handleAddFinance = async (e) => {
+    e.preventDefault();
+    if (!finTitle.trim() || !finAmount) return;
+
+    try {
+      await addDoc(collection(db, "finances"), {
+        title: finTitle.trim(),
+        amount: Number(finAmount),
+        type: finType,
+        date: new Date().toISOString().split("T")[0],
+        createdAt: Date.now(),
+      });
+      setFinTitle("");
+      setFinAmount("");
+      setIsFinModalOpen(false);
+    } catch (error) {
+      console.error("Gagal menambahkan transaksi kas:", error);
+    }
+  };
+
+  const handleDeleteFinance = async (id) => {
+    try {
+      await deleteDoc(doc(db, "finances", id));
+    } catch (error) {
+      console.error("Gagal menghapus transaksi:", error);
+    }
+  };
+
+  // Handler Tabungan
+  const handleAddSaving = async (e) => {
+    e.preventDefault();
+    if (!savTitle.trim() || !savTarget) return;
+
+    try {
+      await addDoc(collection(db, "savings"), {
+        title: savTitle.trim(),
+        category: savCategory,
+        current: 0,
+        target: Number(savTarget),
+        icon: getSavingIcon(savCategory),
+        createdAt: Date.now(),
+      });
+      setSavTitle("");
+      setSavTarget("");
+      setIsSavModalOpen(false);
+    } catch (error) {
+      console.error("Gagal menambahkan target tabungan:", error);
+    }
+  };
+
+  const handleDepositSaving = async (sav, nominal) => {
+    if (currentBalance < nominal) {
+      notifyWarning("Saldo Tidak Cukup", "Saldo Kantong Utama tidak mencukupi untuk menabung!");
+      return;
+    }
+
+    try {
+      const updatedCurrent = Math.min((sav.current || 0) + nominal, sav.target);
+      const actualDeduction = updatedCurrent - (sav.current || 0);
+
+      if (actualDeduction <= 0) {
+        notifyWarning("Target Tercapai", "Target tabungan ini sudah tercapai 100%!");
+        return;
+      }
+
+      await updateDoc(doc(db, "savings", sav.id), {
+        current: updatedCurrent,
+      });
+
+      await addDoc(collection(db, "finances"), {
+        title: `Nabung: ${sav.title}`,
+        amount: actualDeduction,
+        type: "expense",
+        date: new Date().toISOString().split("T")[0],
+        createdAt: Date.now(),
+      });
+      notifySuccess("Berhasil Menabung", `Menambahkan Rp ${actualDeduction.toLocaleString('id-ID')} ke "${sav.title}"`);
+    } catch (error) {
+      console.error("Gagal menabung:", error);
+      notifyError("Gagal Menabung", "Terjadi kesalahan saat memproses tabungan.");
+    }
+  };
+
+  const handleWithdrawSaving = async (sav, nominal) => {
+    if ((sav.current || 0) <= 0) {
+      notifyWarning("Tabungan Kosong", "Saldo tabungan ini masih 0!");
+      return;
+    }
+
+    try {
+      const actualWithdraw = Math.min(sav.current || 0, nominal);
+      const updatedCurrent = (sav.current || 0) - actualWithdraw;
+
+      await updateDoc(doc(db, "savings", sav.id), {
+        current: updatedCurrent,
+      });
+
+      await addDoc(collection(db, "finances"), {
+        title: `Tarik Tabungan: ${sav.title}`,
+        amount: actualWithdraw,
+        type: "income",
+        date: new Date().toISOString().split("T")[0],
+        createdAt: Date.now(),
+      });
+      notifySuccess("Berhasil Tarik Dana", `Menarik Rp ${actualWithdraw.toLocaleString('id-ID')} dari "${sav.title}" ke Kas Utama`);
+    } catch (error) {
+      console.error("Gagal menarik tabungan:", error);
+      notifyError("Gagal Tarik Dana", "Terjadi kesalahan saat mencairkan tabungan.");
+    }
+  };
+
+  const handleDeleteSaving = async (id) => {
+    if (window.confirm("Hapus target tabungan ini?")) {
+      try {
+        await deleteDoc(doc(db, "savings", id));
+      } catch (error) {
+        console.error("Gagal menghapus tabungan:", error);
+      }
+    }
+  };
+
+  // Handler Pengeluaran Rutin
+  const handleAddRecurring = async (e) => {
+    e.preventDefault();
+    if (!recTitle.trim() || !recAmount || !recDate) return;
+
+    try {
+      await addDoc(collection(db, "recurring"), {
+        title: recTitle.trim(),
+        category: recCategory,
+        amount: Number(recAmount),
+        dueDate: recDate,
+        lastDeductedDate: null,
+        icon: getRecurringIcon(recCategory),
+        createdAt: Date.now(),
+      });
+      setRecTitle("");
+      setRecAmount("");
+      setRecDate(new Date().toISOString().split("T")[0]);
+      setIsRecModalOpen(false);
+    } catch (error) {
+      console.error("Gagal menambahkan pengeluaran rutin:", error);
+    }
+  };
+
+  const handleDeleteRecurring = async (id) => {
+    try {
+      await deleteDoc(doc(db, "recurring", id));
+    } catch (error) {
+      console.error("Gagal menghapus pengeluaran rutin:", error);
+    }
+  };
+
+  const filteredRecords = financeRecords.filter((rec) => {
+    if (activeTab === "income") return rec.type === "income";
+    if (activeTab === "expense") return rec.type === "expense";
+    return true;
+  });
+
+  const daysInCurrentMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysRemainingInMonth = Math.max(1, daysInCurrentMonth - now.getDate() + 1);
+  const safeToSpendDaily = Math.max(0, Math.round(currentBalance / daysRemainingInMonth));
+
+  return (
+    <div className="hub-view-container fade-in">
+      {/* 1. STATS SECTION (CARD PEMASUKAN, PENGELUARAN & SAFE-TO-SPEND TODAY) */}
+          <div className="clay-stats-grid finance-stats-grid-4">
+            <div className="clay-stat-card purple-theme interactive-clay">
+              <div className="clay-icon-box">🔮</div>
+              <div className="clay-stat-meta">
+                <span className="hub-stat-label">Kantong Utama</span>
+                <span className="hub-stat-value">
+                  Rp {currentBalance.toLocaleString("id-ID")}
+                </span>
+                <span className="clay-stat-sub">Total Saldo Aktif</span>
+              </div>
+            </div>
+
+            <div className="clay-stat-card green-theme interactive-clay">
+              <div className="clay-icon-box">☘️</div>
+              <div className="clay-stat-meta">
+                <span className="hub-stat-label">Pemasukan ({namaBulan})</span>
+                <span className="hub-stat-value font-income">
+                  +Rp {monthlyIncome.toLocaleString("id-ID")}
+                </span>
+                <span className="clay-stat-sub">Reset tiap awal bulan</span>
+              </div>
+            </div>
+
+            <div className="clay-stat-card pink-theme interactive-clay">
+              <div className="clay-icon-box">🌺</div>
+              <div className="clay-stat-meta">
+                <span className="hub-stat-label">Pengeluaran ({namaBulan})</span>
+                <span className="hub-stat-value font-expense">
+                  -Rp {monthlyExpense.toLocaleString("id-ID")}
+                </span>
+                <span className="clay-stat-sub">Reset tiap awal bulan</span>
+              </div>
+            </div>
+
+            {/* FITUR 🌟 3: SAFE-TO-SPEND TODAY (ANTI TANGGAL TUA) */}
+            <div className="clay-stat-card yellow-theme interactive-clay">
+              <div className="clay-icon-box">🛡️</div>
+              <div className="clay-stat-meta">
+                <span className="hub-stat-label">Uang Jajan Aman Hari Ini</span>
+                <span className="hub-stat-value">
+                  Rp {safeToSpendDaily.toLocaleString("id-ID")}
+                </span>
+                <span className="clay-stat-sub">
+                  Sisa {daysRemainingInMonth} hari ({safeToSpendDaily >= 50000 ? "Aman" : safeToSpendDaily >= 25000 ? "Waspada" : "Ketat"})
+                </span>
+              </div>
+            </div>
+          </div>
+
+      {/* 2. SECTION TABEL RIWAYAT TRANSAKSI */}
+      <div
+        className="clay-card-3d finance-full-width-col"
+        style={{ marginBottom: "20px" }}
+      >
+        <div className="finance-section-top-bar">
+          <div>
+            <h3 className="clay-card-title">Riwayat Transaksi</h3>
+          </div>
+          <button
+            className="clay-btn-primary"
+            onClick={() => setIsFinModalOpen(true)}
+          >
+            + Tambah Data Keuangan
+          </button>
+        </div>
+
+        <div className="finance-tabs-group">
+          <button
+            className={`fin-tab-btn all-tab ${activeTab === "all" ? "active" : ""}`}
+            onClick={() => setActiveTab("all")}
+          >
+            Semua ({financeRecords.length})
+          </button>
+          <button
+            className={`fin-tab-btn income-tab ${activeTab === "income" ? "active" : ""}`}
+            onClick={() => setActiveTab("income")}
+          >
+            Uang Masuk
+          </button>
+          <button
+            className={`fin-tab-btn expense-tab ${activeTab === "expense" ? "active" : ""}`}
+            onClick={() => setActiveTab("expense")}
+          >
+            Uang Keluar
+          </button>
+        </div>
+
+        <div className="clay-todo-scroll-box" style={{ maxHeight: "320px" }}>
+          {filteredRecords.length > 0 ? (
+            <div className="hub-finance-table">
+              {filteredRecords.map((rec) => (
+                <div key={rec.id} className={`hub-finance-row ${rec.type}`}>
+                  <div className="fin-row-left">
+                    <div className="fin-item-icon-badge">
+                      {rec.type === "income" ? "📈" : "📉"}
+                    </div>
+                    <div className="fin-item-details">
+                      <span className="fin-item-title">{rec.title}</span>
+                      <div className="fin-meta-row">
+                        <span className={`fin-type-pill ${rec.type}`}>
+                          {rec.type === "income" ? "Uang Masuk" : "Uang Keluar"}
+                        </span>
+                        <span className="fin-item-date">📅 {rec.date}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="fin-row-right">
+                    <span className={`fin-item-amount ${rec.type}`}>
+                      {rec.type === "income" ? "+Rp " : "-Rp "}
+                      {rec.amount.toLocaleString("id-ID")}
+                    </span>
+                    <button
+                      className="hub-btn-icon-danger"
+                      onClick={() => handleDeleteFinance(rec.id)}
+                      title="Hapus transaksi"
+                    >
+                      🗑
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="empty-state-text">
+              Belum ada riwayat transaksi pada kategori ini.
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* 3. SECTION BAWAH (50 : 50) */}
+      <div className="finance-row-50-50">
+        {/* Kolom Kiri: Target Tabungan */}
+        <div className="clay-card-3d finance-half-col">
+          <div className="finance-section-top-bar">
+            <div>
+              <h3 className="clay-card-title">Target Tabungan</h3>
+            </div>
+            <button
+              className="clay-btn-primary"
+              style={{ fontSize: "11px", padding: "6px 12px" }}
+              onClick={() => setIsSavModalOpen(true)}
+            >
+              + Target
+            </button>
+          </div>
+
+          <div className="clay-todo-scroll-box">
+            {savingsList.length > 0 ? (
+              <div className="savings-vertical-list">
+                {savingsList.map((sav) => {
+                  const percent = Math.min(
+                    Math.round(((sav.current || 0) / (sav.target || 1)) * 100),
+                    100,
+                  );
+                  return (
+                    <div key={sav.id} className="saving-vertical-card">
+                      <div className="saving-card-header">
+                        <span className="saving-icon">{sav.icon}</span>
+                        <div className="saving-title-group" style={{ flex: 1 }}>
+                          <div className="saving-title-row">
+                            <h5 className="saving-title">{sav.title}</h5>
+                            <button
+                              className="delete-page-btn"
+                              style={{ padding: "2px 7px", fontSize: "10px" }}
+                              onClick={() => handleDeleteSaving(sav.id)}
+                              title="Hapus Target"
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                          <span className="saving-amounts">
+                            Rp {(sav.current || 0).toLocaleString("id-ID")} / Rp{" "}
+                            {(sav.target || 0).toLocaleString("id-ID")} • (
+                            {sav.category})
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="saving-progress-bg">
+                        <div
+                          className="saving-progress-fill"
+                          style={{ width: `${percent}%` }}
+                        />
+                      </div>
+
+                      {/* Baris Tombol Aksi: Kiri (Tarik) - Tengah (Tercapai) - Kanan (Nabung) */}
+                      <div className="saving-footer-row">
+                        {/* Tombol Pengurangan Tabungan (Kiri) */}
+                        <div className="quick-withdraw-group">
+                          <button
+                            className="saving-withdraw-fund-btn"
+                            onClick={() => handleWithdrawSaving(sav, 20000)}
+                            title="Tarik 20.000"
+                          >
+                            -20rb
+                          </button>
+                          <button
+                            className="saving-withdraw-fund-btn"
+                            onClick={() => handleWithdrawSaving(sav, 50000)}
+                            title="Tarik 50.000"
+                          >
+                            -50rb
+                          </button>
+                          <button
+                            className="saving-withdraw-fund-btn"
+                            onClick={() => handleWithdrawSaving(sav, 100000)}
+                            title="Tarik 100.000"
+                          >
+                            -100rb
+                          </button>
+                        </div>
+
+                        {/* Text Progress Tercapai (Tengah) */}
+                        <span className="saving-percent-text">
+                          {percent}% Tercapai
+                        </span>
+
+                        {/* Tombol Tambah Tabungan (Kanan) */}
+                        <div className="quick-deposit-group">
+                          <button
+                            className="saving-add-fund-btn"
+                            onClick={() => handleDepositSaving(sav, 20000)}
+                            title="Tabung 20.000"
+                          >
+                            +20rb
+                          </button>
+                          <button
+                            className="saving-add-fund-btn"
+                            onClick={() => handleDepositSaving(sav, 50000)}
+                            title="Tabung 50.000"
+                          >
+                            +50rb
+                          </button>
+                          <button
+                            className="saving-add-fund-btn"
+                            onClick={() => handleDepositSaving(sav, 100000)}
+                            title="Tabung 100.000"
+                          >
+                            +100rb
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="empty-state-text">
+                Belum ada target tabungan yang dibuat.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Kolom Kanan: Pengeluaran Rutin */}
+        <div className="clay-card-3d finance-half-col">
+          <div className="finance-section-top-bar">
+            <div>
+              <h3 className="clay-card-title">Pengeluaran Rutin</h3>
+            </div>
+            <button
+              className="clay-btn-primary"
+              style={{ fontSize: "11px", padding: "6px 12px" }}
+              onClick={() => setIsRecModalOpen(true)}
+            >
+              + Rutin
+            </button>
+          </div>
+
+          <div className="clay-todo-scroll-box">
+            {recurringList.length > 0 ? (
+              <div className="savings-vertical-list">
+                {recurringList.map((rec) => {
+                  const todayStr = new Date().toISOString().split("T")[0];
+                  const isDeducted = rec.lastDeductedDate === rec.dueDate;
+
+                  return (
+                    <div
+                      key={rec.id}
+                      className="saving-vertical-card"
+                      style={{ backgroundColor: "#fef6eb" }}
+                    >
+                      <div className="saving-card-header">
+                        <span className="saving-icon">{rec.icon}</span>
+                        <div className="saving-title-group" style={{ flex: 1 }}>
+                          <div className="saving-title-row">
+                            <h5 className="saving-title">{rec.title}</h5>
+                            <span className="doc-status-pill draft">
+                              {rec.category}
+                            </span>
+                          </div>
+                          <span className="saving-amounts">
+                            Rp {(rec.amount || 0).toLocaleString("id-ID")} •
+                            Tanggal: {rec.dueDate}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div
+                        className="saving-footer-row"
+                        style={{ marginTop: "6px" }}
+                      >
+                        <span
+                          className="saving-percent-text"
+                          style={{
+                            color: isDeducted ? "#059669" : "#d97706",
+                            fontSize: "10px",
+                          }}
+                        >
+                          {isDeducted
+                            ? "✅ Terpotong Otomatis"
+                            : todayStr >= rec.dueDate
+                              ? "Memproses..."
+                              : "Menunggu Tanggal"}
+                        </span>
+                        <button
+                          className="delete-page-btn"
+                          style={{ padding: "3px 8px", fontSize: "10px" }}
+                          onClick={() => handleDeleteRecurring(rec.id)}
+                        >
+                          Hapus
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="empty-state-text">
+                Belum ada pengeluaran rutin tercatat.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 4. MODAL TAMBAH DATA KEUANGAN */}
+      {isFinModalOpen && (
+        <div
+          className="clay-modal-overlay"
+          onClick={() => setIsFinModalOpen(false)}
+        >
+          <div className="clay-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="clay-modal-header">
+              <div className="clay-modal-title-wrap">
+                <span className="modal-icon-badge">💵</span>
+                <div>
+                  <h3 className="clay-card-title">Catat Transaksi Kas</h3>
+                  <p className="clay-card-subtitle">
+                    Tulis data keuangan kamu disini cinta
+                  </p>
+                </div>
+              </div>
+              <button
+                className="clay-modal-close-btn"
+                onClick={() => setIsFinModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form className="clay-modal-form" onSubmit={handleAddFinance}>
+              {/* FITUR 💰 5: PRESET CEPAT PENGELOLAAN BUDGET PEJUANG / KAMPUS */}
+              <div className="finance-preset-chips-wrap">
+                <span className="preset-chips-label">Preset Cepat:</span>
+                <div className="preset-chips-row">
+                  <button
+                    type="button"
+                    className="preset-chip-btn"
+                    onClick={() => handleApplyPreset("Beli Paket Try Out SNBT", 35000, "expense")}
+                  >
+                    🎯 Try Out (35rb)
+                  </button>
+                  <button
+                    type="button"
+                    className="preset-chip-btn"
+                    onClick={() => handleApplyPreset("Buku / Modul Soal", 50000, "expense")}
+                  >
+                    📚 Modul Soal (50rb)
+                  </button>
+                  <button
+                    type="button"
+                    className="preset-chip-btn"
+                    onClick={() => handleApplyPreset("Print Laporan Praktikum", 15000, "expense")}
+                  >
+                    📑 Print Laporan (15rb)
+                  </button>
+                  <button
+                    type="button"
+                    className="preset-chip-btn"
+                    onClick={() => handleApplyPreset("Diktat / Modul Kuliah", 60000, "expense")}
+                  >
+                    📖 Diktat Kuliah (60rb)
+                  </button>
+                  <button
+                    type="button"
+                    className="preset-chip-btn"
+                    onClick={() => handleApplyPreset("Jas Lab & Alat Tulis", 50000, "expense")}
+                  >
+                    🥼 Jas Lab / ATK (50rb)
+                  </button>
+                  <button
+                    type="button"
+                    className="preset-chip-btn"
+                    onClick={() => handleApplyPreset("Biaya Pendaftaran Ujian Mandiri", 250000, "expense")}
+                  >
+                    🏛️ Ujian Mandiri (250rb)
+                  </button>
+                  <button
+                    type="button"
+                    className="preset-chip-btn"
+                    onClick={() => handleApplyPreset("Belajar Cafe / Transport", 25000, "expense")}
+                  >
+                    ☕ Cafe/Transport (25rb)
+                  </button>
+                  <button
+                    type="button"
+                    className="preset-chip-btn"
+                    onClick={() => handleApplyPreset("Makan Siang Kampus", 25000, "expense")}
+                  >
+                    🍱 Makan Siang (25rb)
+                  </button>
+                </div>
+              </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">Keterangan Transaksi</label>
+                <input
+                  type="text"
+                  className="clay-form-input"
+                  placeholder="Print Laporan Praktikum..."
+                  value={finTitle}
+                  onChange={(e) => setFinTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">Jumlah Nominal (Rp)</label>
+                <input
+                  type="number"
+                  className="clay-form-input"
+                  placeholder="50000"
+                  value={finAmount}
+                  onChange={(e) => setFinAmount(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">Tipe Transaksi</label>
+                <select
+                  className="clay-form-select"
+                  value={finType}
+                  onChange={(e) => setFinType(e.target.value)}
+                >
+                  <option value="expense">Pengeluaran (-)</option>
+                  <option value="income">Pemasukan (+)</option>
+                </select>
+              </div>
+
+              <div className="clay-modal-actions">
+                <button
+                  type="button"
+                  className="clay-btn-secondary hub-btn-half"
+                  onClick={() => setIsFinModalOpen(false)}
+                >
+                  Batal
+                </button>
+                <button type="submit" className="clay-btn-primary hub-btn-half">
+                  Simpan Transaksi
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 5. MODAL TAMBAH TARGET TABUNGAN */}
+      {isSavModalOpen && (
+        <div
+          className="clay-modal-overlay"
+          onClick={() => setIsSavModalOpen(false)}
+        >
+          <div className="clay-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="clay-modal-header">
+              <div className="clay-modal-title-wrap">
+                <span className="modal-icon-badge">🎯</span>
+                <div>
+                  <h3 className="clay-card-title">Buat Target Tabungan</h3>
+                  <p className="clay-card-subtitle">
+                    Buat target finansial kamu
+                  </p>
+                </div>
+              </div>
+              <button
+                className="clay-modal-close-btn"
+                onClick={() => setIsSavModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form className="clay-modal-form" onSubmit={handleAddSaving}>
+              <div className="clay-form-group">
+                <label className="clay-form-label">Nama Target / Impian</label>
+                <input
+                  type="text"
+                  className="clay-form-input"
+                  placeholder="Beli Laptop / Dana Liburan..."
+                  value={savTitle}
+                  onChange={(e) => setSavTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">Kategori Tabungan</label>
+                <select
+                  className="clay-form-select"
+                  value={savCategory}
+                  onChange={(e) => setSavCategory(e.target.value)}
+                >
+                  <option value="Pendidikan">Pendidikan (📚)</option>
+                  <option value="Darurat">Darurat (🛡️)</option>
+                  <option value="Kendaraan">Kendaraan (🚗)</option>
+                  <option value="Liburan">Liburan (✈️)</option>
+                  <option value="Lainnya">Lainnya (🎯)</option>
+                </select>
+              </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">Target Nominal (Rp)</label>
+                <input
+                  type="number"
+                  className="clay-form-input"
+                  placeholder="2000000"
+                  value={savTarget}
+                  onChange={(e) => setSavTarget(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="clay-modal-actions">
+                <button
+                  type="button"
+                  className="clay-btn-secondary hub-btn-half"
+                  onClick={() => setIsSavModalOpen(false)}
+                >
+                  Batal
+                </button>
+                <button type="submit" className="clay-btn-primary hub-btn-half">
+                  Buat Target
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 6. MODAL TAMBAH PENGELUARAN RUTIN */}
+      {isRecModalOpen && (
+        <div
+          className="clay-modal-overlay"
+          onClick={() => setIsRecModalOpen(false)}
+        >
+          <div className="clay-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="clay-modal-header">
+              <div className="clay-modal-title-wrap">
+                <span className="modal-icon-badge">⚡</span>
+                <div>
+                  <h3 className="clay-card-title">Tambah Pengeluaran Rutin</h3>
+                  <p className="clay-card-subtitle">
+                    Uang akan otomatis terpotong saat mencapai tanggal yang
+                    ditentukan
+                  </p>
+                </div>
+              </div>
+              <button
+                className="clay-modal-close-btn"
+                onClick={() => setIsRecModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <form className="clay-modal-form" onSubmit={handleAddRecurring}>
+              <div className="clay-form-group">
+                <label className="clay-form-label">
+                  Nama Tagihan / Pengeluaran
+                </label>
+                <input
+                  type="text"
+                  className="clay-form-input"
+                  placeholder="WiFi Kos / Listrik..."
+                  value={recTitle}
+                  onChange={(e) => setRecTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">Kategori Pengeluaran</label>
+                <select
+                  className="clay-form-select"
+                  value={recCategory}
+                  onChange={(e) => setRecCategory(e.target.value)}
+                >
+                  <option value="Listrik">Listrik (⚡)</option>
+                  <option value="Internet">Internet (📶)</option>
+                  <option value="Kost">Kost (🏠)</option>
+                  <option value="Langganan">Langganan (🎬)</option>
+                  <option value="Lainnya">Lainnya (💡)</option>
+                </select>
+              </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">Nominal (Rp)</label>
+                <input
+                  type="number"
+                  className="clay-form-input"
+                  placeholder="150000"
+                  value={recAmount}
+                  onChange={(e) => setRecAmount(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">
+                  Tanggal Jatuh Tempo Pembayaran
+                </label>
+                <input
+                  type="date"
+                  className="clay-form-input"
+                  value={recDate}
+                  onChange={(e) => setRecDate(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="clay-modal-actions">
+                <button
+                  type="button"
+                  className="clay-btn-secondary hub-btn-half"
+                  onClick={() => setIsRecModalOpen(false)}
+                >
+                  Batal
+                </button>
+                <button type="submit" className="clay-btn-primary hub-btn-half">
+                  Simpan Rutin
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+    </div>
+  );
+}
