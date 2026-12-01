@@ -15,9 +15,11 @@ import {
   notifyEdit,
   notifyDelete,
   notifyReset,
+  notifyError,
 } from "../utils/notification";
 import ClaySelect from "../components/ClaySelect";
 import TodoCalendarView from "../components/TodoCalendarView";
+import { parseTodoDeadline } from "../utils/dateUtils";
 import { igniteStreakActivity } from "../utils/streakSystem";
 
 // =========================================================================
@@ -376,6 +378,55 @@ export default function TodoPage({
     }
   };
 
+  // 6b. UBAH JADWAL / DEADLINE TUGAS LANGSUNG (DRAG & DROP KALENDER)
+  const handleRescheduleTodo = async (id, nextDateKey, nextTimeStr) => {
+    const targetTodo = todos.find((t) => t.id === id);
+    if (!targetTodo) return false;
+
+    const currentParsed = parseTodoDeadline(
+      targetTodo.deadline,
+      targetTodo.createdAt,
+    );
+    const resolvedDate = nextDateKey || currentParsed.dateKey;
+    const resolvedTime = nextTimeStr || currentParsed.timeStr;
+
+    if (
+      resolvedDate === currentParsed.dateKey &&
+      resolvedTime === currentParsed.timeStr
+    ) {
+      return false;
+    }
+
+    const nextDeadline = `${resolvedDate} • ${resolvedTime}`;
+    const previousTodos = todos;
+
+    if (setTodos) {
+      setTodos((prev) =>
+        prev.map((t) =>
+          t.id === id ? { ...t, deadline: nextDeadline } : t,
+        ),
+      );
+    }
+
+    try {
+      await updateDoc(doc(db, "todos", id), {
+        deadline: nextDeadline,
+      });
+      notifyEdit(
+        `Jadwal "${targetTodo.title}" dipindahkan ke ${formatIndoDate(nextDeadline)}.`,
+        "Jadwal Diubah 📅",
+      );
+      return true;
+    } catch (error) {
+      console.error("Gagal memperbarui jadwal tugas:", error);
+      if (setTodos) {
+        setTodos(previousTodos);
+      }
+      notifyError("Gagal menyimpan perubahan jadwal ke server. Coba lagi yaa.");
+      return false;
+    }
+  };
+
   // 7. HAPUS TUGAS DARI FIRESTORE
   const handleDeleteTodo = async (e, id) => {
     e.stopPropagation();
@@ -505,6 +556,7 @@ export default function TodoPage({
           todos={todos}
           onToggleDone={handleToggleDone}
           onDeleteTodo={handleDeleteTodo}
+          onRescheduleTodo={handleRescheduleTodo}
           onOpenCreateModal={handleOpenModalAtDate}
           categories={CATEGORIES}
         />

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import ClaySelect from "./ClaySelect";
 import { formatIndoDate } from "../utils/dateFormatter";
 import { formatDateKey, parseTodoDeadline } from "../utils/dateUtils";
@@ -9,6 +9,7 @@ export default function TodoCalendarView({
   todos = [],
   onToggleDone,
   onDeleteTodo,
+  onRescheduleTodo,
   onOpenCreateModal,
   categories = ["Praktikum", "Kuliah", "Tugas", "Organisasi"],
 }) {
@@ -17,7 +18,12 @@ export default function TodoCalendarView({
   const [viewMonthDate, setViewMonthDate] = useState(() => new Date());
   const [filterCategory, setFilterCategory] = useState("all");
   const [sideTab, setSideTab] = useState("active"); // "active" | "done"
-  const [detailTodo, setDetailTodo] = useState(null);
+  const [detailTodoId, setDetailTodoId] = useState(null);
+  const [editDateKey, setEditDateKey] = useState("");
+  const [editTimeStr, setEditTimeStr] = useState("09:00");
+  const [draggingTodoId, setDraggingTodoId] = useState(null);
+  const [dragOverKey, setDragOverKey] = useState(null);
+  const wasDraggingRef = useRef(false);
 
   const todayKey = formatDateKey(new Date());
   const selectedDateKey = formatDateKey(selectedDate);
@@ -32,6 +38,11 @@ export default function TodoCalendarView({
       };
     });
   }, [todos]);
+
+  const detailTodo = useMemo(
+    () => normalizedTodos.find((t) => t.id === detailTodoId) || null,
+    [normalizedTodos, detailTodoId],
+  );
 
   // Filter berdasarkan kategori
   const filteredTodos = useMemo(() => {
@@ -177,6 +188,89 @@ export default function TodoCalendarView({
     urgent: "Urgent",
     medium: "Medium",
     low: "Low",
+  };
+
+  const openTodoDetail = (todo) => {
+    if (!todo || wasDraggingRef.current) return;
+    setDetailTodoId(todo.id);
+    setEditDateKey(todo.dateKey);
+    setEditTimeStr(todo.timeStr || "09:00");
+  };
+
+  // Drag & Drop handlers (Harian, Mingguan, Bulanan, Antrean & Mini Kalender)
+  const getDraggedTodo = (e) => {
+    const id = draggingTodoId || e.dataTransfer?.getData("text/plain");
+    if (!id) return null;
+    return normalizedTodos.find((t) => t.id === id) || null;
+  };
+
+  const handleTodoDragStart = (e, todo) => {
+    if (e.target.closest("input, button, select, textarea")) {
+      e.preventDefault();
+      return;
+    }
+    wasDraggingRef.current = true;
+    setDraggingTodoId(todo.id);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", todo.id);
+    }
+  };
+
+  const handleTodoDragEnd = () => {
+    setDraggingTodoId(null);
+    setDragOverKey(null);
+    setTimeout(() => {
+      wasDraggingRef.current = false;
+    }, 80);
+  };
+
+  const handleZoneDragOver = (e, key) => {
+    if (!draggingTodoId && !e.dataTransfer?.types?.includes("text/plain")) return;
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "move";
+    }
+    if (dragOverKey !== key) {
+      setDragOverKey(key);
+    }
+  };
+
+  const handleZoneDragLeave = (e, key) => {
+    if (
+      e.currentTarget &&
+      e.relatedTarget &&
+      e.currentTarget.contains(e.relatedTarget)
+    ) {
+      return;
+    }
+    setDragOverKey((prev) => (prev === key ? null : prev));
+  };
+
+  const handleDropOnDate = async (e, targetDateKey) => {
+    e.preventDefault();
+    const draggedTodo = getDraggedTodo(e);
+    setDragOverKey(null);
+    setDraggingTodoId(null);
+    if (!draggedTodo || !onRescheduleTodo) return;
+    if (draggedTodo.dateKey === targetDateKey) return;
+    await onRescheduleTodo(draggedTodo.id, targetDateKey, draggedTodo.timeStr);
+  };
+
+  const handleDropOnHour = async (e, hourNum) => {
+    e.preventDefault();
+    const draggedTodo = getDraggedTodo(e);
+    setDragOverKey(null);
+    setDraggingTodoId(null);
+    if (!draggedTodo || !onRescheduleTodo) return;
+    const nextTimeStr = `${String(hourNum).padStart(2, "0")}:00`;
+    if (
+      draggedTodo.dateKey === selectedDateKey &&
+      draggedTodo.timeStr === nextTimeStr
+    ) {
+      return;
+    }
+    await onRescheduleTodo(draggedTodo.id, selectedDateKey, nextTimeStr);
   };
 
   return (
@@ -337,6 +431,8 @@ export default function TodoCalendarView({
                 {monthGridCells.map((cell) => {
                   const visibleTasks = cell.tasks.slice(0, 3);
                   const hiddenCount = Math.max(0, cell.tasks.length - 3);
+                  const dropKey = `month:${cell.dateKey}`;
+                  const isDragOver = dragOverKey === dropKey;
 
                   return (
                     <div
@@ -345,8 +441,11 @@ export default function TodoCalendarView({
                         !cell.isCurrentMonth ? "other-month" : ""
                       } ${cell.isToday ? "is-today" : ""} ${
                         cell.isSelected ? "is-selected" : ""
-                      }`}
+                      } ${isDragOver ? "is-drag-over" : ""}`}
                       onClick={() => setSelectedDate(cell.dateObj)}
+                      onDragOver={(e) => handleZoneDragOver(e, dropKey)}
+                      onDragLeave={(e) => handleZoneDragLeave(e, dropKey)}
+                      onDrop={(e) => handleDropOnDate(e, cell.dateKey)}
                     >
                       <div className="todo-cal-cell-top">
                         <span
@@ -374,14 +473,17 @@ export default function TodoCalendarView({
                         {visibleTasks.map((t) => (
                           <div
                             key={t.id}
+                            draggable
+                            onDragStart={(e) => handleTodoDragStart(e, t)}
+                            onDragEnd={handleTodoDragEnd}
                             className={`todo-cal-month-pill priority-${t.priority || "medium"} ${
                               t.done ? "is-done" : ""
-                            }`}
+                            } ${draggingTodoId === t.id ? "is-dragging" : ""}`}
                             onClick={(e) => {
                               e.stopPropagation();
-                              setDetailTodo(t);
+                              openTodoDetail(t);
                             }}
-                            title={`${t.timeStr} • ${t.title} (${t.category})`}
+                            title={`${t.timeStr} • ${t.title} (${t.category}) — Seret untuk pindah tanggal`}
                           >
                             <input
                               type="checkbox"
@@ -420,81 +522,93 @@ export default function TodoCalendarView({
               =============================================================== */}
           {calSubMode === "week" && (
             <div className="todo-cal-week-grid">
-              {weekDays.map((day) => (
-                <div
-                  key={day.dateKey}
-                  className={`todo-cal-week-col ${day.isToday ? "is-today" : ""} ${
-                    day.isSelected ? "is-selected" : ""
-                  }`}
-                  onClick={() => setSelectedDate(day.dateObj)}
-                >
-                  <div className="todo-cal-week-col-header">
-                    <div>
-                      <span className="week-col-dayname">{day.fullDayName}</span>
-                      <span className="week-col-date">
-                        {day.dateNum} {day.monthShort}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="todo-cal-cell-plus"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenCreateModal(day.dateKey, "23:59");
-                      }}
-                      title={`Tambah tugas hari ${day.fullDayName}`}
-                    >
-                      +
-                    </button>
-                  </div>
+              {weekDays.map((day) => {
+                const dropKey = `week:${day.dateKey}`;
+                const isDragOver = dragOverKey === dropKey;
 
-                  <div className="todo-cal-week-col-body">
-                    {day.tasks.length > 0 ? (
-                      day.tasks.map((t) => (
-                        <div
-                          key={t.id}
-                          className={`todo-cal-week-card priority-${t.priority || "medium"} ${
-                            t.done ? "is-done" : ""
-                          }`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDetailTodo(t);
-                          }}
-                        >
-                          <div className="week-card-top">
-                            <span className="week-card-time">⏰ {t.timeStr}</span>
-                            <input
-                              type="checkbox"
-                              className="clay-checkbox"
-                              checked={Boolean(t.done)}
-                              onChange={() => onToggleDone(t.id, t.done)}
-                              onClick={(e) => e.stopPropagation()}
-                            />
-                          </div>
-                          <p className={`week-card-title ${t.done ? "done" : ""}`}>
-                            {t.title}
-                          </p>
-                          <div className="week-card-footer">
-                            <span className="week-card-cat">{t.category}</span>
-                            <button
-                              type="button"
-                              className="hub-btn-icon-danger todo-cal-mini-del"
-                              onClick={(e) => onDeleteTodo(e, t.id)}
-                              title="Hapus tugas"
-                            >
-                              🗑️
-                            </button>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="todo-cal-week-empty">
-                        <span>Kosong</span>
+                return (
+                  <div
+                    key={day.dateKey}
+                    className={`todo-cal-week-col ${day.isToday ? "is-today" : ""} ${
+                      day.isSelected ? "is-selected" : ""
+                    } ${isDragOver ? "is-drag-over" : ""}`}
+                    onClick={() => setSelectedDate(day.dateObj)}
+                    onDragOver={(e) => handleZoneDragOver(e, dropKey)}
+                    onDragLeave={(e) => handleZoneDragLeave(e, dropKey)}
+                    onDrop={(e) => handleDropOnDate(e, day.dateKey)}
+                  >
+                    <div className="todo-cal-week-col-header">
+                      <div>
+                        <span className="week-col-dayname">{day.fullDayName}</span>
+                        <span className="week-col-date">
+                          {day.dateNum} {day.monthShort}
+                        </span>
                       </div>
-                    )}
+                      <button
+                        type="button"
+                        className="todo-cal-cell-plus"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenCreateModal(day.dateKey, "23:59");
+                        }}
+                        title={`Tambah tugas hari ${day.fullDayName}`}
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    <div className="todo-cal-week-col-body">
+                      {day.tasks.length > 0 ? (
+                        day.tasks.map((t) => (
+                          <div
+                            key={t.id}
+                            draggable
+                            onDragStart={(e) => handleTodoDragStart(e, t)}
+                            onDragEnd={handleTodoDragEnd}
+                            className={`todo-cal-week-card priority-${t.priority || "medium"} ${
+                              t.done ? "is-done" : ""
+                            } ${draggingTodoId === t.id ? "is-dragging" : ""}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openTodoDetail(t);
+                            }}
+                            title="Seret ke hari lain untuk mengubah jadwal"
+                          >
+                            <div className="week-card-top">
+                              <span className="week-card-time">⏰ {t.timeStr}</span>
+                              <input
+                                type="checkbox"
+                                className="clay-checkbox"
+                                checked={Boolean(t.done)}
+                                onChange={() => onToggleDone(t.id, t.done)}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </div>
+                            <p className={`week-card-title ${t.done ? "done" : ""}`}>
+                              {t.title}
+                            </p>
+                            <div className="week-card-footer">
+                              <span className="week-card-cat">{t.category}</span>
+                              <button
+                                type="button"
+                                className="hub-btn-icon-danger todo-cal-mini-del"
+                                onClick={(e) => onDeleteTodo(e, t.id)}
+                                title="Hapus tugas"
+                              >
+                                🗑️
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      ) : (
+                        <div className="todo-cal-week-empty">
+                          <span>{isDragOver ? "Lepas di sini" : "Kosong"}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -521,11 +635,18 @@ export default function TodoCalendarView({
                     return t.hour === hr;
                   });
                   const isNowHour = selectedDateKey === todayKey && currentHour === hr;
+                  const dropKey = `hour:${hr}`;
+                  const isDragOver = dragOverKey === dropKey;
 
                   return (
                     <div
                       key={hr}
-                      className={`day-timeline-hour-row ${isNowHour ? "is-current-hour" : ""}`}
+                      className={`day-timeline-hour-row ${isNowHour ? "is-current-hour" : ""} ${
+                        isDragOver ? "is-drag-over" : ""
+                      }`}
+                      onDragOver={(e) => handleZoneDragOver(e, dropKey)}
+                      onDragLeave={(e) => handleZoneDragLeave(e, dropKey)}
+                      onDrop={(e) => handleDropOnHour(e, hr)}
                     >
                       <div className="day-hour-label-col">
                         <span>{hourLabel}</span>
@@ -538,10 +659,14 @@ export default function TodoCalendarView({
                             {slotTasks.map((t) => (
                               <div
                                 key={t.id}
+                                draggable
+                                onDragStart={(e) => handleTodoDragStart(e, t)}
+                                onDragEnd={handleTodoDragEnd}
                                 className={`day-slot-task-block priority-${t.priority || "medium"} ${
                                   t.done ? "is-done" : ""
-                                }`}
-                                onClick={() => setDetailTodo(t)}
+                                } ${draggingTodoId === t.id ? "is-dragging" : ""}`}
+                                onClick={() => openTodoDetail(t)}
+                                title="Seret ke jam lain untuk mengubah waktu"
                               >
                                 <div className="slot-block-left">
                                   <input
@@ -576,6 +701,10 @@ export default function TodoCalendarView({
                                 </div>
                               </div>
                             ))}
+                          </div>
+                        ) : isDragOver ? (
+                          <div className="day-slot-drop-hint">
+                            📥 Lepas untuk jadwalkan ke jam {hourLabel}
                           </div>
                         ) : (
                           <button
@@ -649,6 +778,8 @@ export default function TodoCalendarView({
                 const hasUrgent = cell.tasks.some((t) => !t.done && t.priority === "urgent");
                 const hasMedium = cell.tasks.some((t) => !t.done && t.priority === "medium");
                 const hasLow = cell.tasks.some((t) => !t.done && t.priority === "low");
+                const miniDropKey = `mini:${cell.dateKey}`;
+                const isMiniDragOver = dragOverKey === miniDropKey;
 
                 return (
                   <button
@@ -658,7 +789,10 @@ export default function TodoCalendarView({
                       !cell.isCurrentMonth ? "muted" : ""
                     } ${cell.isToday ? "today" : ""} ${
                       cell.isSelected ? "selected" : ""
-                    }`}
+                    } ${isMiniDragOver ? "is-drag-over" : ""}`}
+                    onDragOver={(e) => handleZoneDragOver(e, miniDropKey)}
+                    onDragLeave={(e) => handleZoneDragLeave(e, miniDropKey)}
+                    onDrop={(e) => handleDropOnDate(e, cell.dateKey)}
                     onClick={() => {
                       setSelectedDate(cell.dateObj);
                       if (cell.dateObj.getMonth() !== viewMonthDate.getMonth()) {
@@ -710,9 +844,12 @@ export default function TodoCalendarView({
                 sideQueueTasks.map((t) => (
                   <div
                     key={t.id}
+                    draggable
+                    onDragStart={(e) => handleTodoDragStart(e, t)}
+                    onDragEnd={handleTodoDragEnd}
                     className={`todo-cal-queue-item priority-${t.priority || "medium"} ${
                       t.done ? "is-done" : ""
-                    }`}
+                    } ${draggingTodoId === t.id ? "is-dragging" : ""}`}
                     onClick={() => {
                       const [y, m, d] = t.dateKey.split("-").map(Number);
                       if (y && m && d) {
@@ -720,8 +857,9 @@ export default function TodoCalendarView({
                         setSelectedDate(targetD);
                         setViewMonthDate(new Date(y, m - 1, 1));
                       }
-                      setDetailTodo(t);
+                      openTodoDetail(t);
                     }}
+                    title="Seret ke kalender atau jam untuk menjadwalkan ulang"
                   >
                     <div className="queue-item-body">
                       <span className={`queue-item-title ${t.done ? "done" : ""}`}>
@@ -773,7 +911,7 @@ export default function TodoCalendarView({
       {detailTodo && (
         <div
           className="clay-modal-overlay"
-          onClick={() => setDetailTodo(null)}
+          onClick={() => setDetailTodoId(null)}
         >
           <div className="clay-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="clay-modal-header">
@@ -791,7 +929,7 @@ export default function TodoCalendarView({
               <button
                 type="button"
                 className="clay-modal-close-btn"
-                onClick={() => setDetailTodo(null)}
+                onClick={() => setDetailTodoId(null)}
               >
                 ✕
               </button>
@@ -813,13 +951,55 @@ export default function TodoCalendarView({
                 </div>
               </div>
 
+              {onRescheduleTodo && (
+                <div className="todo-cal-reschedule-box">
+                  <div className="clay-form-row-2">
+                    <div className="clay-form-group">
+                      <label className="clay-form-label">Ubah Tanggal</label>
+                      <input
+                        type="date"
+                        className="clay-form-input"
+                        value={editDateKey}
+                        onChange={(e) => setEditDateKey(e.target.value)}
+                      />
+                    </div>
+                    <div className="clay-form-group">
+                      <label className="clay-form-label">Ubah Jam</label>
+                      <input
+                        type="time"
+                        className="clay-form-input"
+                        value={editTimeStr}
+                        onChange={(e) => setEditTimeStr(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  {(editDateKey !== detailTodo.dateKey ||
+                    editTimeStr !== detailTodo.timeStr) && (
+                    <button
+                      type="button"
+                      className="clay-btn-secondary todo-cal-save-schedule-btn"
+                      onClick={async () => {
+                        await onRescheduleTodo(
+                          detailTodo.id,
+                          editDateKey,
+                          editTimeStr,
+                        );
+                        setDetailTodoId(null);
+                      }}
+                    >
+                      📅 Simpan Jadwal Baru
+                    </button>
+                  )}
+                </div>
+              )}
+
               <div className="clay-modal-actions">
                 <button
                   type="button"
                   className="clay-btn-confirm-danger hub-btn-half"
                   onClick={async (e) => {
                     const targetId = detailTodo.id;
-                    setDetailTodo(null);
+                    setDetailTodoId(null);
                     await onDeleteTodo(e, targetId);
                   }}
                 >
@@ -830,7 +1010,7 @@ export default function TodoCalendarView({
                   className="clay-btn-primary hub-btn-half"
                   onClick={() => {
                     onToggleDone(detailTodo.id, detailTodo.done);
-                    setDetailTodo(null);
+                    setDetailTodoId(null);
                   }}
                 >
                   {detailTodo.done ? "Tandai Belum Selesai" : "✓ Tandai Selesai"}

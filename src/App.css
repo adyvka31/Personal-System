@@ -11662,6 +11662,96 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   color: #b45309;
 }
 
+/* Drag & Drop Calendar Rescheduling Styles */
+.todo-cal-month-pill[draggable="true"],
+.todo-cal-week-card[draggable="true"],
+.day-slot-task-block[draggable="true"],
+.todo-cal-queue-item[draggable="true"] {
+  cursor: grab;
+  user-select: none;
+}
+
+.todo-cal-month-pill[draggable="true"]:active,
+.todo-cal-week-card[draggable="true"]:active,
+.day-slot-task-block[draggable="true"]:active,
+.todo-cal-queue-item[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.todo-cal-month-pill.is-dragging,
+.todo-cal-week-card.is-dragging,
+.day-slot-task-block.is-dragging,
+.todo-cal-queue-item.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.98);
+  outline: 1.5px dashed #7c3aed;
+}
+
+.todo-cal-month-cell.is-drag-over {
+  background-color: #ede9fe;
+  border: 2px dashed #7c3aed;
+  box-shadow:
+    0 6px 16px rgba(124, 58, 237, 0.16),
+    inset 0 0 0 2px rgba(124, 58, 237, 0.08);
+}
+
+.todo-cal-week-col.is-drag-over {
+  background-color: #ede9fe;
+  border: 2px dashed #7c3aed;
+  box-shadow: 0 8px 20px rgba(124, 58, 237, 0.16);
+}
+
+.todo-cal-week-col.is-drag-over .todo-cal-week-empty {
+  color: #7c3aed;
+  font-weight: 800;
+  font-style: normal;
+  border: 1.5px dashed rgba(124, 58, 237, 0.45);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.day-timeline-hour-row.is-drag-over {
+  background-color: #ede9fe;
+  outline: 2px dashed #7c3aed;
+  outline-offset: -2px;
+}
+
+.day-timeline-hour-row.is-drag-over .day-hour-label-col {
+  color: #6d28d9;
+}
+
+.day-slot-drop-hint {
+  border: 1.5px dashed #7c3aed;
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6d28d9;
+  background-color: rgba(255, 255, 255, 0.78);
+}
+
+.todo-cal-mini-day.is-drag-over {
+  background-color: #7c3aed !important;
+  color: #ffffff !important;
+  transform: scale(1.08);
+  box-shadow: 0 4px 10px rgba(124, 58, 237, 0.35);
+}
+
+.todo-cal-reschedule-box {
+  background: #f8f5fc;
+  border: 1px solid rgba(178, 146, 227, 0.28);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.todo-cal-save-schedule-btn {
+  width: 100%;
+  justify-content: center;
+}
+
 /* Responsive Breakpoints for To-Do Calendar View */
 @media (max-width: 1180px) {
   .todo-cal-workspace-layout {
