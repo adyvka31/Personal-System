@@ -6,15 +6,17 @@ import Header from "./components/Header";
 import DashboardPage from "./pages/DashboardPage";
 import LabWritePage from "./pages/LabWritePage";
 import TodoPage from "./pages/TodoPage";
-import AcademicPage, { UTBK_SYLLABUS, STUDENT_SYLLABUS } from "./pages/AcademicPage";
+import AcademicPage from "./pages/AcademicPage";
+import { UTBK_SYLLABUS, STUDENT_SYLLABUS } from "./constants/syllabusData";
 import FinancePage from "./pages/FinancePage";
 import SchedulePage from "./pages/SchedulePage";
 import NotificationToast from "./components/NotificationToast";
 import ConfirmDialog from "./components/ConfirmDialog";
 import LoginPage from "./pages/LoginPage";
-import { getAuthSession, clearAuthSession } from "./utils/auth";
+import { getAuthSessionStatus, clearAuthSession } from "./utils/auth";
+import { getTodayDateKey, msUntilNextLocalMidnight } from "./utils/dateUtils";
 import { askConfirm } from "./utils/confirmDialog";
-import { notifyInfo } from "./utils/notification";
+import { notifyInfo, notifyWarning } from "./utils/notification";
 import "./utils/notification";
 import "./App.css";
 
@@ -39,12 +41,57 @@ const MENU_TO_PATH = {
 };
 
 export default function App() {
-  const [authUser, setAuthUser] = useState(() => getAuthSession());
+  const [authUser, setAuthUser] = useState(() => {
+    const status = getAuthSessionStatus();
+    return status.user;
+  });
 
   useEffect(() => {
     if (!authUser && window.location.pathname !== "/login") {
       window.history.replaceState({}, "", "/login");
     }
+  }, [authUser]);
+
+  // AUTO-EXPIRE SESI SETIAP JAM 12 MALAM (00:00 LOKAL) / PERGANTIAN HARI
+  useEffect(() => {
+    if (!authUser) return undefined;
+
+    const enforceDailySession = () => {
+      const status = getAuthSessionStatus();
+      if (!status.user) {
+        clearAuthSession();
+        setAuthUser(null);
+        window.history.replaceState({}, "", "/login");
+        if (status.expiredByMidnight) {
+          notifyWarning(
+            "Pergantian hari (00:00): Sesi login harian kamu telah berakhir. Silakan masuk kembali.",
+            "Sesi Harian Berakhir 🕛",
+          );
+        }
+      }
+    };
+
+    const midnightTimer = setTimeout(
+      enforceDailySession,
+      msUntilNextLocalMidnight() + 250,
+    );
+    const periodicGuard = setInterval(enforceDailySession, 30000);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        enforceDailySession();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", enforceDailySession);
+
+    return () => {
+      clearTimeout(midnightTimer);
+      clearInterval(periodicGuard);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", enforceDailySession);
+    };
   }, [authUser]);
 
   const handleLoginSuccess = (user) => {
@@ -85,7 +132,6 @@ export default function App() {
 }
 
 function AuthenticatedApp({ onLogout }) {
-  const [currentPath, setCurrentPath] = useState(window.location.pathname);
   const [currentMenu, setCurrentMenu] = useState("dashboard");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -113,7 +159,7 @@ function AuthenticatedApp({ onLogout }) {
   }, [warRoomConfig]);
 
   // TRACKER JAM BELAJAR MURNI (DEEP WORK) HARI INI
-  const todayKey = new Date().toISOString().split("T")[0];
+  const todayKey = getTodayDateKey();
   const [deepWorkMinutes, setDeepWorkMinutes] = useState(() => {
     return Number(localStorage.getItem(`deepWork_${todayKey}`) || 0);
   });
@@ -148,11 +194,9 @@ function AuthenticatedApp({ onLogout }) {
       const path = window.location.pathname;
       const matchedMenu = ROUTE_MAP[path];
       if (matchedMenu) {
-        setCurrentPath(path);
         setCurrentMenu(matchedMenu);
       } else {
         window.history.replaceState({}, "", "/dashboard");
-        setCurrentPath("/dashboard");
         setCurrentMenu("dashboard");
       }
     };
@@ -166,7 +210,6 @@ function AuthenticatedApp({ onLogout }) {
     const targetPath = MENU_TO_PATH[menuKey] || "/dashboard";
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, "", targetPath);
-      setCurrentPath(targetPath);
     }
     setCurrentMenu(menuKey);
     setIsMobileMenuOpen(false);

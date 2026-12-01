@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback } from "react";
 import { getStroke } from "perfect-freehand";
 import { jsPDF } from "jspdf";
 import { db } from "../firebase";
@@ -271,7 +271,7 @@ function renderCenterSpineCrease(ctx, isLeft, isRight, w, h) {
 
 function calculateWrappedLines(ctx, text, fontSize, maxWidth, letterSpacing) {
   ctx.save();
-  ctx.font = `${fontSize}px 'BubuyFont', cursive, sans-serif`;
+  ctx.font = `${fontSize}px 'Patrick Hand', 'Caveat', 'Segoe Print', cursive, sans-serif`;
   const paragraphs = (text || "").split("\n");
   const lines = [];
   const measureStr = (str) =>
@@ -318,9 +318,9 @@ function drawBoundingBox(ctx, bounds) {
   ctx.restore();
 }
 
-function renderNaturalText(ctx, el, isSelected, canvasWidth, getPageMargin) {
+function renderNaturalText(ctx, el) {
   ctx.save();
-  ctx.font = `${el.fontSize}px 'BubuyFont', cursive, sans-serif`;
+  ctx.font = `${el.fontSize}px 'Patrick Hand', 'Caveat', 'Segoe Print', cursive, sans-serif`;
   ctx.textBaseline = "alphabetic";
 
   const effectiveWidth = Math.max(60, el.width || 260);
@@ -696,7 +696,6 @@ export default function LabWritePage({
   setShowPhysicalRuler,
   isSidebarOpen,
   setIsSidebarOpen,
-  cloudStatus = "synced",
   setCloudStatus,
   saveRef,
 }) {
@@ -766,7 +765,7 @@ export default function LabWritePage({
   });
 
   const [isPanning, setIsPanning] = useState(false);
-  const [isSpacePressed, setIsSpacePressed] = useState(false);
+  const [isSpacePressed] = useState(false);
 
   const [tool, setTool] = useState("select");
   const [activeShape, setActiveShape] = useState("rectangle");
@@ -860,7 +859,7 @@ export default function LabWritePage({
           if (cloudData.elements?.length && setElements) {
             const restoredElements = deserializeElements(
               cloudData.elements,
-              scheduleRedraw,
+              () => requestAnimationFrame(() => redrawCanvasRef.current?.()),
             );
             setElements(restoredElements);
           }
@@ -869,11 +868,12 @@ export default function LabWritePage({
         console.error("Gagal memuat dokumen dari Firestore:", err);
       } finally {
         isInitialLoadRef.current = false;
-        scheduleRedraw();
+        requestAnimationFrame(() => redrawCanvasRef.current?.());
       }
     }
 
     loadDocumentFromCloud();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // =========================================================================
@@ -1455,7 +1455,7 @@ export default function LabWritePage({
             ctx.drawImage(el.img, el.x, el.y, el.width, el.height);
             if (isSelected) drawBoundingBox(ctx, getElementBounds(el));
           } else if (el.type === "text") {
-            renderNaturalText(ctx, el, isSelected, canvasWidth, getPageMargin);
+            renderNaturalText(ctx, el);
           }
           ctx.restore();
         });
@@ -2517,8 +2517,6 @@ export default function LabWritePage({
     notifySuccess("Margin Disinkronkan", "Batas margin berhasil disinkronkan ke seluruh halaman!");
   }
 
-  let pageCounter = 0;
-
   return (
     <div className="app-container">
       {/* FLOATING TOP DOCK */}
@@ -2645,6 +2643,9 @@ export default function LabWritePage({
               {pagesLayout.map((row, rowIdx) => {
                 const sheetNumber = rowIdx + 1;
                 const isDoubleRow = row.pages.length === 2;
+                const pageOffsetBeforeRow = pagesLayout
+                  .slice(0, rowIdx)
+                  .reduce((sum, r) => sum + r.pages.length, 0);
 
                 return (
                   <div key={row.rowId} className="spread-row-container">
@@ -2652,8 +2653,7 @@ export default function LabWritePage({
                       className={`spread-pages-group ${isDoubleRow ? "is-spread-pair" : ""}`}
                     >
                       {row.pages.map((p, pageColIdx) => {
-                        pageCounter += 1;
-                        const thisPageNum = pageCounter;
+                        const thisPageNum = pageOffsetBeforeRow + pageColIdx + 1;
                         const isLeft = pageColIdx === 0;
                         const isRight = pageColIdx === 1;
 

@@ -8,7 +8,7 @@ import { formatIndoDate } from "../utils/dateFormatter";
 
 const PAGE_META = {
   dashboard: {
-    title: "Dashboard & War Room",
+    title: "Dashboard & Rangkuman",
     subtitle:
       "Pusat kendali impian kampus, target akademik, dan produktivitas harian",
     icon: (
@@ -28,7 +28,7 @@ const PAGE_META = {
     ),
   },
   laporan: {
-    title: "Studio Laporan Praktikum",
+    title: "Studio Dokumen",
     subtitle:
       "Canvas penulisan laporan ilmiah dengan simulasi tinta alami & penggaris",
     icon: (
@@ -50,7 +50,7 @@ const PAGE_META = {
     ),
   },
   todolist: {
-    title: "To Do List & Jam Fokus",
+    title: "Ruang Produktivitas & Catatan",
     subtitle: "Manajemen tugas kuliah harian, praktikum, dan timer Pomodoro fokus",
     icon: (
       <svg
@@ -89,7 +89,7 @@ const PAGE_META = {
     ),
   },
   finance: {
-    title: "Keuangan & Tabungan Mahasiswa",
+    title: "Keuangan & Tabungan",
     subtitle:
       "Pencatatan kas harian, kantong tabungan impian, dan proteksi uang jajan aman",
     icon: (
@@ -133,7 +133,6 @@ const PAGE_META = {
 
 export default function Header({
   currentMenu,
-  pendingTasks = 0,
   cloudStatus = "synced",
   onSaveCloud,
   isMobileMenuOpen,

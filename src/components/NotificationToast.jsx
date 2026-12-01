@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 
 export default function NotificationToast() {
   const [activeToast, setActiveToast] = useState(null);
@@ -32,20 +32,20 @@ export default function NotificationToast() {
 function ToastItem({ toast, onDismiss }) {
   const [isExiting, setIsExiting] = useState(false);
 
+  const triggerDismiss = useCallback(() => {
+    setIsExiting(true);
+    setTimeout(() => {
+      onDismiss();
+    }, 280);
+  }, [onDismiss]);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       triggerDismiss();
     }, toast.duration || 3800);
 
     return () => clearTimeout(timer);
-  }, [toast.id, toast.duration]);
-
-  const triggerDismiss = () => {
-    setIsExiting(true);
-    setTimeout(() => {
-      onDismiss();
-    }, 280);
-  };
+  }, [toast.id, toast.duration, triggerDismiss]);
 
   // Status Icons & Theme Styling disesuaikan per action
   const statusMeta = {

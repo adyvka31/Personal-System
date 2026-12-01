@@ -1,39 +1,9 @@
 import { useState, useMemo } from "react";
 import ClaySelect from "./ClaySelect";
 import { formatIndoDate } from "../utils/dateFormatter";
+import { formatDateKey, parseTodoDeadline } from "../utils/dateUtils";
 
 const DAYS_SHORT = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
-
-const formatDateKey = (d) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-};
-
-/**
- * Mengurai field deadline ("YYYY-MM-DD • HH:mm" atau "YYYY-MM-DD") menjadi objek tanggal & jam.
- */
-export function parseTodoDeadline(deadlineStr, fallbackCreatedAt) {
-  const str = String(deadlineStr || "").trim();
-  const dateMatch = str.match(/(\d{4}-\d{2}-\d{2})/);
-  const timeMatch = str.match(/(\d{2})[:.](\d{2})/);
-
-  let dateKey = "";
-  if (dateMatch) {
-    dateKey = dateMatch[1];
-  } else if (fallbackCreatedAt) {
-    dateKey = formatDateKey(new Date(fallbackCreatedAt));
-  } else {
-    dateKey = formatDateKey(new Date());
-  }
-
-  const timeStr = timeMatch ? `${timeMatch[1]}:${timeMatch[2]}` : "09:00";
-  const hour = timeMatch ? Number(timeMatch[1]) : 9;
-  const minute = timeMatch ? Number(timeMatch[2]) : 0;
-
-  return { dateKey, timeStr, hour, minute };
-}
 
 export default function TodoCalendarView({
   todos = [],

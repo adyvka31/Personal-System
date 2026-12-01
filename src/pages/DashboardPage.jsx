@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { db } from "../firebase";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
 import { formatIndoDate } from "../utils/dateFormatter";
 import { askConfirm } from "../utils/confirmDialog";
 import { notifyEdit } from "../utils/notification";
+import CelebrationBurst from "../components/CelebrationBurst";
 
 const INDO_DAY_NAMES = [
   "Minggu",
@@ -46,10 +47,9 @@ export default function DashboardPage({
   const [dashboardTodos, setDashboardTodos] = useState([]);
   const [finances, setFinances] = useState([]);
   const [schedulesList, setSchedulesList] = useState([]);
-  const [savingsCount, setSavingsCount] = useState(0);
-  const [notesCount, setNotesCount] = useState(0);
   const [activeDocInfo, setActiveDocInfo] = useState(null);
   const [tryoutsList, setTryoutsList] = useState([]);
+  const [celebrationCount, setCelebrationCount] = useState(0);
 
   // State Tab Riwayat (Dokumen LabWrite vs Try Out)
   const [recentTab, setRecentTab] = useState("tryout");
@@ -101,23 +101,7 @@ export default function DashboardPage({
     return () => unsub();
   }, []);
 
-  // 4. SINKRONISASI REALTIME TARGET TABUNGAN (SAVINGS)
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, "savings"), (snapshot) => {
-      setSavingsCount(snapshot.docs.length);
-    });
-    return () => unsub();
-  }, []);
-
-  // 5. SINKRONISASI REALTIME CATATAN STICKY NOTES
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, "stickyNotes"), (snapshot) => {
-      setNotesCount(snapshot.docs.length);
-    });
-    return () => unsub();
-  }, []);
-
-  // 6. SINKRONISASI REALTIME TRYOUTS
+  // 4. SINKRONISASI REALTIME TRYOUTS
   useEffect(() => {
     const unsub = onSnapshot(
       collection(db, "tryouts"),
@@ -242,28 +226,6 @@ export default function DashboardPage({
     (max, t) => Math.max(max, Number(t.averageScore || t.totalScore || 0)),
     0,
   );
-
-  // METRIK KEHADIRAN (MAHASISWA)
-  const attendanceMetrics = (() => {
-    if (!schedulesList.length) return { avg: 100, safeCount: 0, dangerCount: 0 };
-    let totalHadir = 0;
-    let totalPertemuan = 0;
-    let danger = 0;
-    schedulesList.forEach((s) => {
-      const hadir = Number(s.hadir || 0);
-      const izin = Number(s.izin || 0);
-      const alpha = Number(s.alpha || 0);
-      const total = hadir + izin + alpha;
-      if (total > 0) {
-        totalHadir += hadir;
-        totalPertemuan += total;
-        const pct = (hadir / total) * 100;
-        if (pct < 75) danger++;
-      }
-    });
-    const avg = totalPertemuan > 0 ? Math.round((totalHadir / totalPertemuan) * 100) : 100;
-    return { avg, dangerCount: danger };
-  })();
 
   // Handle Ubah Target War Room
   const handleSaveWarRoom = async (e) => {
@@ -717,8 +679,18 @@ export default function DashboardPage({
             </p>
           </div>
         </div>
-        <div className="appreciation-badge">✨ You're Doing Great</div>
+        <button
+          type="button"
+          className="appreciation-badge"
+          onClick={() => setCelebrationCount((prev) => prev + 1)}
+          title="Klik untuk merayakan pencapaianmu hari ini! 🎉"
+        >
+          ✨ You&apos;re Doing Great
+        </button>
       </div>
+
+      {/* EFEK PERAYAAN MERIAH */}
+      <CelebrationBurst triggerCount={celebrationCount} />
 
       {/* =========================================================================
           MODAL EDIT TARGET WAR ROOM

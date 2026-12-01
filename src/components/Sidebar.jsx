@@ -50,7 +50,7 @@ export default function Sidebar({
         </div>
         <h3 className="sidebar-greeting">Welcome, Angel! 👋🩷</h3>
         <p className="sidebar-subtext">
-          Your System & Dream Hub 🌸
+          Your System & Dream Hub 
         </p>
       </div>
 
@@ -99,7 +99,7 @@ export default function Sidebar({
               <line x1="16" y1="17" x2="8" y2="17" />
             </svg>
           </span>
-          <span className="menu-text">Laporan Praktikum</span>
+          <span className="menu-text">Penulisan</span>
         </button>
 
         <button
@@ -145,7 +145,7 @@ export default function Sidebar({
               <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
             </svg>
           </span>
-          <span className="menu-text">To Do List</span>
+          <span className="menu-text">Tugas & Catatan</span>
         </button>
 
         <button
@@ -198,7 +198,7 @@ export default function Sidebar({
         <div className="widget-3d-icon-wrapper">
           <img src={footerImg} alt="3D Footer Icon" className="widget-3d-img" />
         </div>
-        <p className="widget-title">Kesayangan Kamu, 🌸</p>
+        <p className="widget-title">Kesayangan Kamu 🌸</p>
         <p className="widget-subtitle">Rafif Sava Adyvka Pratama</p>
         {onLogout && (
           <button

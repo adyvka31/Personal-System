@@ -42,7 +42,9 @@ export const clearDailyHeaderNotifications = () => {
       JSON.stringify({ dateKey: todayKey, items: [] }),
     );
     window.dispatchEvent(new CustomEvent("app-daily-notif-updated"));
-  } catch {}
+  } catch (err) {
+    console.warn("Gagal mengosongkan log notifikasi harian:", err);
+  }
 };
 
 const pushDailyHeaderNotification = ({ id, type, title, message }) => {
@@ -69,7 +71,9 @@ const pushDailyHeaderNotification = ({ id, type, title, message }) => {
       JSON.stringify({ dateKey: todayKey, items: updated }),
     );
     window.dispatchEvent(new CustomEvent("app-daily-notif-updated"));
-  } catch {}
+  } catch (err) {
+    console.warn("Gagal mengosongkan log notifikasi harian:", err);
+  }
 };
 
 export const markAllDailyHeaderNotificationsRead = () => {
@@ -83,7 +87,9 @@ export const markAllDailyHeaderNotificationsRead = () => {
       JSON.stringify({ dateKey: todayKey, items: updated }),
     );
     window.dispatchEvent(new CustomEvent("app-daily-notif-updated"));
-  } catch {}
+  } catch (err) {
+    console.warn("Gagal mengosongkan log notifikasi harian:", err);
+  }
 };
 
 export const showNotification = ({

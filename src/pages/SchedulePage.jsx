@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { db } from "../firebase";
 import {
   collection,
@@ -18,14 +18,20 @@ import {
 } from "../utils/notification";
 import { askConfirm } from "../utils/confirmDialog";
 import { formatIndoDate } from "../utils/dateFormatter";
+import { formatDateKey } from "../utils/dateUtils";
 import ClaySelect from "../components/ClaySelect";
 
-const formatDateKey = (d) => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-};
+const SCHEDULE_WEEK_DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const getNowTimestamp = () => Date.now();
+const INDO_DAY_NAMES = [
+  "Minggu",
+  "Senin",
+  "Selasa",
+  "Rabu",
+  "Kamis",
+  "Jumat",
+  "Sabtu",
+];
 
 const DEFAULT_COURSE_TEMPLATES = [
   {
@@ -71,7 +77,7 @@ const getDefaultEquipments = (type) => {
   ];
 };
 
-export default function SchedulePage({ warRoomConfig }) {
+export default function SchedulePage() {
   const [currentViewDate, setCurrentViewDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState(new Date());
 
@@ -156,17 +162,6 @@ export default function SchedulePage({ warRoomConfig }) {
   // State Quick Add Inline Perlengkapan per Card
   const [inlineEquipInput, setInlineEquipInput] = useState({});
 
-  const DAYS = ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
-  const INDO_DAY_NAMES = [
-    "Minggu",
-    "Senin",
-    "Selasa",
-    "Rabu",
-    "Kamis",
-    "Jumat",
-    "Sabtu",
-  ];
-
   // 1. SINKRONISASI REALTIME DARI KOLEKSI 'schedules'
   useEffect(() => {
     const schedulesRef = collection(db, "schedules");
@@ -202,7 +197,9 @@ export default function SchedulePage({ warRoomConfig }) {
           setCourseTemplates(tpls);
           try {
             localStorage.setItem("course_templates", JSON.stringify(tpls));
-          } catch (e) {}
+          } catch (storageErr) {
+            console.warn("Gagal menyimpan template ke localStorage:", storageErr);
+          }
         }
       },
       (error) => {
@@ -239,13 +236,6 @@ export default function SchedulePage({ warRoomConfig }) {
   };
 
   const selectedDateKey = formatDateKey(selectedDate);
-  const selectedDayName = INDO_DAY_NAMES[selectedDate.getDay()];
-  const selectedFormattedDate = selectedDate.toLocaleDateString("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
 
   // 3. LOGIKA 6 KARTU HARIAN MINGGU INI (SENIN - SABTU)
   const currentWeekDays = useMemo(() => {
@@ -260,7 +250,7 @@ export default function SchedulePage({ warRoomConfig }) {
       const cur = new Date(monday);
       cur.setDate(monday.getDate() + i);
       const key = formatDateKey(cur);
-      const dayName = DAYS[i];
+      const dayName = SCHEDULE_WEEK_DAYS[i];
 
       const classesForThisDay = scheduleList.filter((item) => {
         if (item.date) return item.date === key;
@@ -281,14 +271,6 @@ export default function SchedulePage({ warRoomConfig }) {
     }
     return week;
   }, [selectedDate, scheduleList]);
-
-  // Kelas untuk Spotlight Hari Terpilih
-  const selectedDayClasses = useMemo(() => {
-    return scheduleList.filter((item) => {
-      if (item.date) return item.date === selectedDateKey;
-      return item.day?.toLowerCase() === selectedDayName.toLowerCase();
-    });
-  }, [scheduleList, selectedDateKey, selectedDayName]);
 
   // 4. HELPER UNTUK MENGAMBIL PERLENGKAPAN KEGIATAN
   const getItemEquipments = (item) => {
@@ -743,7 +725,7 @@ export default function SchedulePage({ warRoomConfig }) {
           endTime,
           minAttendance: Number(minAttendance) || 75,
           defaultEquipments: formEquipments.map((eq) => eq.label),
-          createdAt: Date.now(),
+          createdAt: getNowTimestamp(),
         };
         try {
           const docRef = await addDoc(
@@ -890,7 +872,7 @@ export default function SchedulePage({ warRoomConfig }) {
           endTime,
           minAttendance: Number(minAttendance) || 75,
           defaultEquipments: formEquipments.map((eq) => eq.label),
-          createdAt: Date.now(),
+          createdAt: getNowTimestamp(),
         };
         try {
           const docRef = await addDoc(
@@ -2217,7 +2199,7 @@ export default function SchedulePage({ warRoomConfig }) {
                       Pilih Hari yang Diisi
                     </label>
                     <div className="pill-checkbox-group">
-                      {DAYS.map((dName) => (
+                      {SCHEDULE_WEEK_DAYS.map((dName) => (
                         <button
                           key={dName}
                           type="button"
@@ -2398,7 +2380,7 @@ export default function SchedulePage({ warRoomConfig }) {
                       Pilih Hari untuk Di-paste
                     </label>
                     <div className="pill-checkbox-group">
-                      {DAYS.map((dName) => (
+                      {SCHEDULE_WEEK_DAYS.map((dName) => (
                         <button
                           key={dName}
                           type="button"

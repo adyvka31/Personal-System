@@ -1,10 +1,9 @@
-import { useState, useMemo } from "react";
-import avatarImg from "../assets/logo-closeup.png";
+import { useState, useEffect } from "react";
 import loginIllustration from "../assets/login-illustration.png";
 import { verifyCredentials, saveAuthSession } from "../utils/auth";
+import { getLoginRateLimitStatus, sanitizeText } from "../utils/security";
 import { notifySuccess, notifyError, notifyInfo } from "../utils/notification";
 import { askConfirm } from "../utils/confirmDialog";
-import { formatIndoDate } from "../utils/dateFormatter";
 
 export default function LoginPage({ onLoginSuccess }) {
   const [email, setEmail] = useState("");
@@ -14,31 +13,19 @@ export default function LoginPage({ onLoginSuccess }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [shakeCard, setShakeCard] = useState(false);
+  const [lockoutSeconds, setLockoutSeconds] = useState(
+    () => getLoginRateLimitStatus().remainingSeconds || 0,
+  );
 
-  const hubSummary = useMemo(() => {
-    const nowKey = new Date().toISOString().split("T")[0];
-    let targetDateStr = "2027-05-15";
-    let targetUniv = "Universitas Indonesia";
-    try {
-      const saved = localStorage.getItem("warRoomConfig");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.examDate) targetDateStr = parsed.examDate;
-        if (parsed.targetUniv) targetUniv = parsed.targetUniv;
-      }
-    } catch {
-      // gunakan default
-    }
-    const diffMs =
-      new Date(targetDateStr).setHours(0, 0, 0, 0) -
-      new Date().setHours(0, 0, 0, 0);
-    const daysLeft = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
-    return {
-      todayFormatted: formatIndoDate(nowKey),
-      daysLeft,
-      targetUniv,
-    };
-  }, []);
+  useEffect(() => {
+    if (lockoutSeconds <= 0) return undefined;
+    const timer = setInterval(() => {
+      const next = getLoginRateLimitStatus().remainingSeconds || 0;
+      setLockoutSeconds(next);
+      if (next <= 0) setErrorMsg("");
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [lockoutSeconds]);
 
   const triggerShake = () => {
     setShakeCard(true);
@@ -48,8 +35,9 @@ export default function LoginPage({ onLoginSuccess }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
+    const cleanEmail = sanitizeText(email, 120);
 
-    if (!email.trim() || !password) {
+    if (!cleanEmail || !password) {
       setErrorMsg("Email dan password wajib diisi terlebih dahulu.");
       triggerShake();
       return;
@@ -57,8 +45,11 @@ export default function LoginPage({ onLoginSuccess }) {
 
     setIsSubmitting(true);
     try {
-      const result = await verifyCredentials(email, password);
+      const result = await verifyCredentials(cleanEmail, password);
       if (!result.ok) {
+        if (result.remainingSeconds) {
+          setLockoutSeconds(result.remainingSeconds);
+        }
         setErrorMsg(result.reason);
         triggerShake();
         notifyError(result.reason, "Gagal Masuk");
@@ -122,68 +113,37 @@ export default function LoginPage({ onLoginSuccess }) {
             </div>
 
             <form className="login-form-body" onSubmit={handleSubmit} noValidate>
-              {/* FIELD EMAIL */}
-              <div className="login-field-group">
-                <label className="login-field-label" htmlFor="login-email">
+              {/* FIELD EMAIL (Menggunakan style .clay-form-input yang konsisten) */}
+              <div className="clay-form-group">
+                <label className="clay-form-label" htmlFor="login-email">
                   Alamat Email
                 </label>
-                <div className="login-input-box">
-                  <span className="login-input-icon-pill" aria-hidden="true">
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <rect x="2" y="4" width="20" height="16" rx="3" />
-                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-                    </svg>
-                  </span>
-                  <input
-                    id="login-email"
-                    type="email"
-                    className="login-input-control"
-                    placeholder="Masukkan email kamu..."
-                    value={email}
-                    onChange={(e) => {
-                      setEmail(e.target.value);
-                      if (errorMsg) setErrorMsg("");
-                    }}
-                    autoComplete="email"
-                    autoFocus
-                  />
-                </div>
+                <input
+                  id="login-email"
+                  type="email"
+                  className="clay-form-input"
+                  placeholder="Masukkan email kamu..."
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (errorMsg) setErrorMsg("");
+                  }}
+                  autoComplete="email"
+                  disabled={lockoutSeconds > 0}
+                  autoFocus
+                />
               </div>
 
-              {/* FIELD PASSWORD */}
-              <div className="login-field-group">
-                <label className="login-field-label" htmlFor="login-password">
+              {/* FIELD PASSWORD (Menggunakan style .clay-form-input yang konsisten) */}
+              <div className="clay-form-group">
+                <label className="clay-form-label" htmlFor="login-password">
                   Password
                 </label>
-                <div className="login-input-box">
-                  <span className="login-input-icon-pill" aria-hidden="true">
-                    <svg
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <rect x="3" y="11" width="18" height="11" rx="3" />
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                    </svg>
-                  </span>
+                <div className="login-password-wrap">
                   <input
                     id="login-password"
                     type={showPassword ? "text" : "password"}
-                    className="login-input-control"
+                    className="clay-form-input login-password-input"
                     placeholder="Masukkan password..."
                     value={password}
                     onChange={(e) => {
@@ -191,6 +151,7 @@ export default function LoginPage({ onLoginSuccess }) {
                       if (errorMsg) setErrorMsg("");
                     }}
                     autoComplete="current-password"
+                    disabled={lockoutSeconds > 0}
                   />
                   <button
                     type="button"
@@ -266,9 +227,13 @@ export default function LoginPage({ onLoginSuccess }) {
               <button
                 type="submit"
                 className="clay-btn-primary login-submit-btn"
-                disabled={isSubmitting}
+                disabled={isSubmitting || lockoutSeconds > 0}
               >
-                {isSubmitting ? "Memverifikasi..." : "Masuk Sekarang ✨"}
+                {lockoutSeconds > 0
+                  ? `Tunggu ${lockoutSeconds} detik...`
+                  : isSubmitting
+                    ? "Memverifikasi..."
+                    : "Masuk Sekarang ✨"}
               </button>
             </form>
 

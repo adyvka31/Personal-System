@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { db } from "../firebase";
 import {
   collection,
@@ -113,12 +113,6 @@ export default function TodoPage({
     }
   };
 
-  // State Dropdown Modal
-  const [isPriorityOpen, setIsPriorityOpen] = useState(false);
-  const [isCategoryOpen, setIsCategoryOpen] = useState(false);
-  const priorityRef = useRef(null);
-  const categoryRef = useRef(null);
-
   // State Timer & Stopwatch
   const [timerMode, setTimerMode] = useState("focus");
   const [durations, setDurations] = useState({
@@ -128,7 +122,6 @@ export default function TodoPage({
   const [timeLeft, setTimeLeft] = useState(25 * 60);
   const [stopwatchSeconds, setStopwatchSeconds] = useState(0);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
-  const [sessionsCompleted, setSessionsCompleted] = useState(2);
 
   // State Edit Durasi Timer
   const [isEditingDuration, setIsEditingDuration] = useState(false);
@@ -197,20 +190,6 @@ export default function TodoPage({
     return () => unsubscribe();
   }, []);
 
-  // Click Outside Dropdowns
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (priorityRef.current && !priorityRef.current.contains(e.target)) {
-        setIsPriorityOpen(false);
-      }
-      if (categoryRef.current && !categoryRef.current.contains(e.target)) {
-        setIsCategoryOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   // 4. INTERVAL TIMER & STOPWATCH (DENGAN NADA DERING & NOTIFIKASI SELESAI)
   useEffect(() => {
     let interval = null;
@@ -225,7 +204,6 @@ export default function TodoPage({
 
               // Eksekusi Bunyi Dering dan Notifikasi Desktop
               if (timerMode === "focus") {
-                setSessionsCompleted((s) => s + 1);
                 const sessionMins = durations.focus || 25;
                 if (setDeepWorkMinutes) {
                   setDeepWorkMinutes((prev) => prev + sessionMins);
@@ -251,7 +229,7 @@ export default function TodoPage({
       }, 1000);
     }
     return () => clearInterval(interval);
-  }, [isTimerRunning, timerMode]);
+  }, [isTimerRunning, timerMode, durations.focus, setDeepWorkMinutes]);
 
   const handleSwitchMode = (modeKey) => {
     setIsTimerRunning(false);

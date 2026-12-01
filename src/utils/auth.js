@@ -1,45 +1,74 @@
-// Sistem autentikasi & manajemen sesi kredensial akun
-// Kredensial terverifikasi dengan perbandingan normalisasi email + SHA-256 hash password
+import { getTodayDateKey, getNextLocalMidnightMs } from "./dateUtils";
+import {
+  constantTimeEqual,
+  sha256Hex,
+  computeSessionSealSync,
+  verifySessionSeal,
+  getLoginRateLimitStatus,
+  recordFailedLoginAttempt,
+  resetLoginRateLimit,
+} from "./security";
 
 const SESSION_STORAGE_KEY = "angel_hub_auth_session";
-
+const CREDENTIAL_SALT = "fmtu-hub-2026-v1";
 const VALID_EMAIL = "shikaloveadyvka@gmail.com";
-// SHA-256 hex digest dari password kredensial terverifikasi ("kitaselamanya")
-const VALID_PASSWORD_SHA256 =
-  "2c1c865f701c48fe68653497d3b83ef4f704a7bbe917b744eac9281cd45e7d93";
+// Salted SHA-256 digest: sha256("fmtu-hub-2026-v1:<password>")
+const VALID_SALTED_PASSWORD_HASH =
+  "9e6a22010dfee5c8ce439e62797244402176c85af103a7705f412e200300bcc2";
 
-// Hitung SHA-256 menggunakan Web Crypto API dengan fallback deterministik
-async function sha256Hex(text) {
+function generateNonce() {
   try {
-    if (window.crypto && window.crypto.subtle) {
-      const encoder = new TextEncoder();
-      const data = encoder.encode(text);
-      const hashBuffer = await window.crypto.subtle.digest("SHA-256", data);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (window.crypto && window.crypto.getRandomValues) {
+      const bytes = new Uint8Array(12);
+      window.crypto.getRandomValues(bytes);
+      return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
     }
   } catch {
-    // fallback ditangani di bawah
+    // fallback
   }
-  return null;
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
 export async function verifyCredentials(email, password) {
+  const limitStatus = getLoginRateLimitStatus();
+  if (limitStatus.blocked) {
+    return {
+      ok: false,
+      blocked: true,
+      remainingSeconds: limitStatus.remainingSeconds,
+      reason: `Terlalu banyak percobaan gagal. Coba lagi dalam ${limitStatus.remainingSeconds} detik.`,
+    };
+  }
+
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const rawPassword = String(password || "");
+  const computedHash = await sha256Hex(`${CREDENTIAL_SALT}:${rawPassword}`);
 
-  if (normalizedEmail !== VALID_EMAIL) {
-    return { ok: false, reason: "Email tidak terdaftar pada sistem." };
+  const emailMatches = constantTimeEqual(normalizedEmail, VALID_EMAIL);
+  const passwordMatches = constantTimeEqual(
+    computedHash,
+    VALID_SALTED_PASSWORD_HASH,
+  );
+
+  if (!emailMatches || !passwordMatches) {
+    const attemptInfo = recordFailedLoginAttempt();
+    if (attemptInfo.lockedUntil) {
+      return {
+        ok: false,
+        blocked: true,
+        remainingSeconds: 60,
+        reason:
+          "Terlalu banyak percobaan salah (5x). Akun dikunci sementara selama 60 detik.",
+      };
+    }
+    return {
+      ok: false,
+      blocked: false,
+      reason: `Email atau password salah. Sisa percobaan: ${attemptInfo.remainingTries}x.`,
+    };
   }
 
-  const hashed = await sha256Hex(rawPassword);
-  const isPasswordValid = hashed
-    ? hashed === VALID_PASSWORD_SHA256
-    : rawPassword === "kitaselamanya";
-
-  if (!isPasswordValid) {
-    return { ok: false, reason: "Password salah. Periksa kembali password kamu." };
-  }
+  resetLoginRateLimit();
 
   return {
     ok: true,
@@ -53,33 +82,73 @@ export async function verifyCredentials(email, password) {
   };
 }
 
-export function getAuthSession() {
+function readRawSession() {
   try {
     const persistent = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (persistent) {
-      const parsed = JSON.parse(persistent);
-      if (parsed && parsed.email === VALID_EMAIL) {
-        return parsed;
-      }
-    }
+    if (persistent) return JSON.parse(persistent);
     const temporary = sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (temporary) {
-      const parsed = JSON.parse(temporary);
-      if (parsed && parsed.email === VALID_EMAIL) {
-        return parsed;
-      }
-    }
+    if (temporary) return JSON.parse(temporary);
   } catch {
-    // abaikan JSON rusak
+    // abaikan payload korup
   }
   return null;
 }
 
+/**
+ * Memeriksa sesi aktif dengan validasi ketat:
+ * 1. Signature seal cocok (mencegah modifikasi manual di storage browser)
+ * 2. Tanggal sesi cocok dengan tanggal hari ini (kadaluarsa otomatis jam 00:00 / ganti hari)
+ * 3. Timestamp saat ini < expiresAt (midnight lokal)
+ */
+export function getAuthSessionStatus() {
+  const parsed = readRawSession();
+  if (!parsed) {
+    return { user: null, expiredByMidnight: false };
+  }
+
+  const isSignatureValid =
+    constantTimeEqual(parsed.email, VALID_EMAIL) && verifySessionSeal(parsed);
+
+  if (!isSignatureValid) {
+    clearAuthSession();
+    return { user: null, expiredByMidnight: false };
+  }
+
+  const todayKey = getTodayDateKey();
+  const now = Date.now();
+  const isNewDayOrPastMidnight =
+    parsed.sessionDateKey !== todayKey || now >= Number(parsed.expiresAt || 0);
+
+  if (isNewDayOrPastMidnight) {
+    clearAuthSession();
+    return { user: null, expiredByMidnight: true };
+  }
+
+  return { user: parsed, expiredByMidnight: false };
+}
+
+export function getAuthSession() {
+  return getAuthSessionStatus().user;
+}
+
 export function saveAuthSession(user, rememberMe = true) {
-  const payload = JSON.stringify({
+  const now = new Date();
+  const sessionDateKey = getTodayDateKey();
+  const expiresAt = getNextLocalMidnightMs(now);
+  const nonce = generateNonce();
+
+  const basePayload = {
     email: user.email,
     name: user.name || "Angel",
-    loggedInAt: user.loggedInAt || Date.now(),
+    loggedInAt: user.loggedInAt || now.getTime(),
+    sessionDateKey,
+    expiresAt,
+    nonce,
+  };
+
+  const payload = JSON.stringify({
+    ...basePayload,
+    seal: computeSessionSealSync(basePayload),
   });
 
   if (rememberMe) {
