@@ -4504,7 +4504,7 @@ body {
   min-height: 220px;
   max-height: 480px;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 6px 4px 6px 2px;
 }
 
 /* Card Item Mata Kuliah (Claymorphism Pastel) */
@@ -5961,7 +5961,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 12px;
-  padding-right: 4px;
+  padding: 4px 4px 6px 2px;
 }
 
 .quick-note-inline-form {
@@ -11030,6 +11030,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   gap: 8px;
   overflow-y: auto;
   flex: 1;
+  padding: 4px 4px 6px 2px;
 }
 
 .todo-cal-week-card {
@@ -11495,7 +11496,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   min-height: 180px;
   max-height: 440px;
   overflow-y: auto;
-  padding-right: 2px;
+  padding: 4px 4px 6px 2px;
 }
 
 .todo-cal-queue-item {
