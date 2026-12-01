@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { db } from "../firebase";
 import {
   collection,
@@ -85,6 +85,11 @@ export default function TodoPage({
   setDeepWorkMinutes,
   viewMode = "kanban",
 }) {
+  // State Drag & Drop Kanban Prioritas
+  const [draggingKanbanTodoId, setDraggingKanbanTodoId] = useState(null);
+  const [dragOverPriority, setDragOverPriority] = useState(null);
+  const wasKanbanDraggingRef = useRef(false);
+
   // State Modal Tambah Tugas
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTodoTitle, setNewTodoTitle] = useState("");
@@ -427,6 +432,99 @@ export default function TodoPage({
     }
   };
 
+  // 6c. UBAH PRIORITAS TUGAS LANGSUNG (DRAG & DROP KANBAN)
+  const handleChangeTodoPriority = async (id, nextPriority) => {
+    const targetTodo = todos.find((t) => t.id === id);
+    if (!targetTodo || targetTodo.priority === nextPriority) return false;
+
+    const priorityLabelMap = {
+      urgent: "Urgent",
+      medium: "Medium",
+      low: "Low",
+    };
+    const previousTodos = todos;
+
+    if (setTodos) {
+      setTodos((prev) =>
+        prev.map((t) =>
+          t.id === id ? { ...t, priority: nextPriority } : t,
+        ),
+      );
+    }
+
+    try {
+      await updateDoc(doc(db, "todos", id), {
+        priority: nextPriority,
+      });
+      notifyEdit(
+        `Prioritas "${targetTodo.title}" dipindahkan ke ${priorityLabelMap[nextPriority] || nextPriority}.`,
+        "Prioritas Diubah 🎯",
+      );
+      return true;
+    } catch (error) {
+      console.error("Gagal memperbarui prioritas tugas:", error);
+      if (setTodos) {
+        setTodos(previousTodos);
+      }
+      notifyError("Gagal memperbarui prioritas ke server. Coba lagi yaa.");
+      return false;
+    }
+  };
+
+  const handleKanbanDragStart = (e, todo) => {
+    if (e.target.closest("input, button, select, textarea")) {
+      e.preventDefault();
+      return;
+    }
+    wasKanbanDraggingRef.current = true;
+    setDraggingKanbanTodoId(todo.id);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", todo.id);
+    }
+  };
+
+  const handleKanbanDragEnd = () => {
+    setDraggingKanbanTodoId(null);
+    setDragOverPriority(null);
+    setTimeout(() => {
+      wasKanbanDraggingRef.current = false;
+    }, 80);
+  };
+
+  const handlePriorityDragOver = (e, priorityKey) => {
+    if (!draggingKanbanTodoId && !e.dataTransfer?.types?.includes("text/plain")) {
+      return;
+    }
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "move";
+    }
+    if (dragOverPriority !== priorityKey) {
+      setDragOverPriority(priorityKey);
+    }
+  };
+
+  const handlePriorityDragLeave = (e, priorityKey) => {
+    if (
+      e.currentTarget &&
+      e.relatedTarget &&
+      e.currentTarget.contains(e.relatedTarget)
+    ) {
+      return;
+    }
+    setDragOverPriority((prev) => (prev === priorityKey ? null : prev));
+  };
+
+  const handleDropOnPriorityColumn = async (e, priorityKey) => {
+    e.preventDefault();
+    const todoId = draggingKanbanTodoId || e.dataTransfer?.getData("text/plain");
+    setDragOverPriority(null);
+    setDraggingKanbanTodoId(null);
+    if (!todoId) return;
+    await handleChangeTodoPriority(todoId, priorityKey);
+  };
+
   // 7. HAPUS TUGAS DARI FIRESTORE
   const handleDeleteTodo = async (e, id) => {
     e.stopPropagation();
@@ -507,10 +605,21 @@ export default function TodoPage({
     return Math.round((completed / list.length) * 100);
   };
 
-  const renderTodoList = (list) => {
+  const renderTodoList = (list, priorityKey) => {
+    const priorityLabelMap = {
+      urgent: "Urgent",
+      medium: "Medium",
+      low: "Low",
+    };
+    const isDropTarget = dragOverPriority === priorityKey;
+
     if (list.length === 0) {
       return (
-        <p className="empty-state-text">Belum ada tugas di kategori ini.</p>
+        <p className={`empty-state-text ${isDropTarget ? "kanban-drop-hint" : ""}`}>
+          {isDropTarget
+            ? `📥 Lepas untuk pindahkan ke ${priorityLabelMap[priorityKey]}`
+            : "Belum ada tugas di kategori ini."}
+        </p>
       );
     }
     return (
@@ -518,8 +627,17 @@ export default function TodoPage({
         {list.map((todo) => (
           <div
             key={todo.id}
-            className={`clay-todo-row ${todo.done ? "completed-row" : ""}`}
-            onClick={() => handleToggleDone(todo.id, todo.done)}
+            draggable
+            onDragStart={(e) => handleKanbanDragStart(e, todo)}
+            onDragEnd={handleKanbanDragEnd}
+            className={`clay-todo-row ${todo.done ? "completed-row" : ""} ${
+              draggingKanbanTodoId === todo.id ? "is-dragging" : ""
+            }`}
+            onClick={() => {
+              if (wasKanbanDraggingRef.current) return;
+              handleToggleDone(todo.id, todo.done);
+            }}
+            title="Seret ke kolom Urgent, Medium, atau Low untuk mengubah prioritas"
           >
             <input
               type="checkbox"
@@ -565,7 +683,14 @@ export default function TodoPage({
           {/* 1. 3 KOLOM KANBAN */}
           <div className="todo-3-columns-grid">
             {/* Kolom Urgent */}
-            <div className="clay-card-3d todo-column-card urgent-col">
+            <div
+              className={`clay-card-3d todo-column-card urgent-col ${
+                dragOverPriority === "urgent" ? "is-drag-over" : ""
+              }`}
+              onDragOver={(e) => handlePriorityDragOver(e, "urgent")}
+              onDragLeave={(e) => handlePriorityDragLeave(e, "urgent")}
+              onDrop={(e) => handleDropOnPriorityColumn(e, "urgent")}
+            >
               <div className="todo-col-header-group">
                 <div className="todo-col-header-top">
                   <div className="todo-col-title-wrap">
@@ -604,12 +729,19 @@ export default function TodoPage({
               </div>
 
               <div className="clay-todo-scroll-box">
-                {renderTodoList(urgentList)}
+                {renderTodoList(urgentList, "urgent")}
               </div>
             </div>
 
         {/* Kolom Medium */}
-        <div className="clay-card-3d todo-column-card medium-col">
+        <div
+          className={`clay-card-3d todo-column-card medium-col ${
+            dragOverPriority === "medium" ? "is-drag-over" : ""
+          }`}
+          onDragOver={(e) => handlePriorityDragOver(e, "medium")}
+          onDragLeave={(e) => handlePriorityDragLeave(e, "medium")}
+          onDrop={(e) => handleDropOnPriorityColumn(e, "medium")}
+        >
           <div className="todo-col-header-group">
             <div className="todo-col-header-top">
               <div className="todo-col-title-wrap">
@@ -648,12 +780,19 @@ export default function TodoPage({
           </div>
 
           <div className="clay-todo-scroll-box">
-            {renderTodoList(mediumList)}
+            {renderTodoList(mediumList, "medium")}
           </div>
         </div>
 
         {/* Kolom Low */}
-        <div className="clay-card-3d todo-column-card low-col">
+        <div
+          className={`clay-card-3d todo-column-card low-col ${
+            dragOverPriority === "low" ? "is-drag-over" : ""
+          }`}
+          onDragOver={(e) => handlePriorityDragOver(e, "low")}
+          onDragLeave={(e) => handlePriorityDragLeave(e, "low")}
+          onDrop={(e) => handleDropOnPriorityColumn(e, "low")}
+        >
           <div className="todo-col-header-group">
             <div className="todo-col-header-top">
               <div className="todo-col-title-wrap">
@@ -691,7 +830,7 @@ export default function TodoPage({
             </div>
           </div>
 
-          <div className="clay-todo-scroll-box">{renderTodoList(lowList)}</div>
+          <div className="clay-todo-scroll-box">{renderTodoList(lowList, "low")}</div>
         </div>
       </div>
 

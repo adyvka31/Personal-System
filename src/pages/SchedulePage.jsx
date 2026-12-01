@@ -162,6 +162,11 @@ export default function SchedulePage() {
   // State Quick Add Inline Perlengkapan per Card
   const [inlineEquipInput, setInlineEquipInput] = useState({});
 
+  // State Drag & Drop Pindah Hari Jadwal / Kegiatan
+  const [draggingScheduleId, setDraggingScheduleId] = useState(null);
+  const [draggingSourceDateKey, setDraggingSourceDateKey] = useState(null);
+  const [dragOverScheduleKey, setDragOverScheduleKey] = useState(null);
+
   // 1. SINKRONISASI REALTIME DARI KOLEKSI 'schedules'
   useEffect(() => {
     const schedulesRef = collection(db, "schedules");
@@ -1093,6 +1098,148 @@ export default function SchedulePage() {
     }));
   };
 
+  // 15. DRAG & DROP PINDAH HARI / TANGGAL JADWAL & KEGIATAN
+  const getIndoDayNameFromKey = (dateKey, fallbackDay = "Senin") => {
+    const [y, m, d] = String(dateKey || "").split("-").map(Number);
+    if (!y || !m || !d) return fallbackDay;
+    const localDate = new Date(y, m - 1, d);
+    return Number.isNaN(localDate.getTime())
+      ? fallbackDay
+      : INDO_DAY_NAMES[localDate.getDay()];
+  };
+
+  const handleMoveScheduleToDate = async (
+    itemId,
+    targetDateKey,
+    targetDayNameOverride,
+    sourceDateKeyOverride,
+  ) => {
+    const item = scheduleList.find((s) => s.id === itemId);
+    if (!item || !targetDateKey) return false;
+
+    const currentItemDate = item.date || sourceDateKeyOverride || "";
+    if (currentItemDate === targetDateKey) return false;
+
+    const targetDayName =
+      targetDayNameOverride || getIndoDayNameFromKey(targetDateKey, item.day);
+    const updatedAt = getNowTimestamp();
+    const previousList = scheduleList;
+
+    setScheduleList((prev) => {
+      const updated = prev.map((s) =>
+        s.id === itemId
+          ? {
+              ...s,
+              date: targetDateKey,
+              day: targetDayName,
+              updatedAt,
+            }
+          : s,
+      );
+      updated.sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+      return updated;
+    });
+
+    try {
+      await updateDoc(doc(db, "schedules", itemId), {
+        date: targetDateKey,
+        day: targetDayName,
+        updatedAt,
+      });
+      notifyEdit(
+        `Jadwal "${item.course}" dipindahkan ke ${targetDayName}, ${formatIndoDate(targetDateKey)}.`,
+        "Hari Jadwal Diubah 📅",
+      );
+      return true;
+    } catch (err) {
+      console.error("Gagal memindahkan hari jadwal:", err);
+      setScheduleList(previousList);
+      notifyError("Gagal memindahkan jadwal ke server. Coba lagi yaa.");
+      return false;
+    }
+  };
+
+  const handleScheduleDragStart = (e, item, sourceDateKey) => {
+    if (e.target.closest("input, button, select, textarea, label, a")) {
+      e.preventDefault();
+      return;
+    }
+    setDraggingScheduleId(item.id);
+    setDraggingSourceDateKey(sourceDateKey);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData(
+        "text/plain",
+        JSON.stringify({ id: item.id, sourceDateKey }),
+      );
+    }
+  };
+
+  const handleScheduleDragEnd = () => {
+    setDraggingScheduleId(null);
+    setDraggingSourceDateKey(null);
+    setDragOverScheduleKey(null);
+  };
+
+  const handleScheduleZoneDragOver = (e, dropKey) => {
+    if (!draggingScheduleId && !e.dataTransfer?.types?.includes("text/plain")) {
+      return;
+    }
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "move";
+    }
+    if (dragOverScheduleKey !== dropKey) {
+      setDragOverScheduleKey(dropKey);
+    }
+  };
+
+  const handleScheduleZoneDragLeave = (e, dropKey) => {
+    if (
+      e.currentTarget &&
+      e.relatedTarget &&
+      e.currentTarget.contains(e.relatedTarget)
+    ) {
+      return;
+    }
+    setDragOverScheduleKey((prev) => (prev === dropKey ? null : prev));
+  };
+
+  const handleDropScheduleOnDate = async (
+    e,
+    targetDateKey,
+    targetDayNameOverride,
+  ) => {
+    e.preventDefault();
+    let itemId = draggingScheduleId;
+    let sourceDateKey = draggingSourceDateKey;
+
+    if (!itemId && e.dataTransfer) {
+      try {
+        const raw = e.dataTransfer.getData("text/plain");
+        const parsed = JSON.parse(raw);
+        if (parsed?.id) {
+          itemId = parsed.id;
+          sourceDateKey = parsed.sourceDateKey || sourceDateKey;
+        }
+      } catch {
+        itemId = e.dataTransfer.getData("text/plain");
+      }
+    }
+
+    setDragOverScheduleKey(null);
+    setDraggingScheduleId(null);
+    setDraggingSourceDateKey(null);
+
+    if (!itemId) return;
+    await handleMoveScheduleToDate(
+      itemId,
+      targetDateKey,
+      targetDayNameOverride,
+      sourceDateKey,
+    );
+  };
+
   return (
     <div className="hub-view-container fade-in">
       {/* 1. SECTION KALENDER AKADEMIK */}
@@ -1180,12 +1327,21 @@ export default function SchedulePage() {
               const hasClassOnThisDate = scheduleList.some(
                 (s) => s.date === thisKey,
               );
+              const calDropKey = `cal:${thisKey}`;
+              const isCalDragOver = dragOverScheduleKey === calDropKey;
 
               return (
                 <div
                   key={dayNum}
-                  className={`full-cal-date-cell ${isSunday ? "sunday" : ""} ${isSelected ? "selected" : ""}`}
+                  className={`full-cal-date-cell ${isSunday ? "sunday" : ""} ${isSelected ? "selected" : ""} ${
+                    isCalDragOver ? "is-drag-over" : ""
+                  }`}
                   onClick={() => handleSelectDay(dayNum)}
+                  onDragOver={(e) => handleScheduleZoneDragOver(e, calDropKey)}
+                  onDragLeave={(e) => handleScheduleZoneDragLeave(e, calDropKey)}
+                  onDrop={(e) =>
+                    handleDropScheduleOnDate(e, thisKey, INDO_DAY_NAMES[dayOfWeek])
+                  }
                   title={`Jadwal ${dayNum} ${currentMonthYearText}`}
                 >
                   <span className="full-cal-date-number">{dayNum}</span>
@@ -1203,13 +1359,20 @@ export default function SchedulePage() {
       <div className="schedule-cards-grid">
         {currentWeekDays.map((dayData, idx) => {
           const isSelectedDayCard = selectedDateKey === dayData.dateKey;
+          const dayDropKey = `day:${dayData.dateKey}`;
+          const isDayDragOver = dragOverScheduleKey === dayDropKey;
 
           return (
             <div
               key={idx}
               className={`clay-card-3d schedule-day-card ${
                 isSelectedDayCard ? "active-focus-day" : ""
-              }`}
+              } ${isDayDragOver ? "is-drag-over" : ""}`}
+              onDragOver={(e) => handleScheduleZoneDragOver(e, dayDropKey)}
+              onDragLeave={(e) => handleScheduleZoneDragLeave(e, dayDropKey)}
+              onDrop={(e) =>
+                handleDropScheduleOnDate(e, dayData.dateKey, dayData.dayName)
+              }
             >
               <div className="schedule-day-card-header">
                 <div className="day-title-group">
@@ -1259,7 +1422,18 @@ export default function SchedulePage() {
                       : null;
 
                     return (
-                      <div key={c.id} className="clay-schedule-item">
+                      <div
+                        key={c.id}
+                        draggable
+                        onDragStart={(e) =>
+                          handleScheduleDragStart(e, c, dayData.dateKey)
+                        }
+                        onDragEnd={handleScheduleDragEnd}
+                        className={`clay-schedule-item ${
+                          draggingScheduleId === c.id ? "is-dragging" : ""
+                        }`}
+                        title="Seret ke kartu hari lain atau tanggal kalender di atas untuk memindahkan jadwal"
+                      >
                         <div className="sched-item-top-row">
                           <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                             <span
@@ -1451,6 +1625,11 @@ export default function SchedulePage() {
                               <div className="preflight-quick-add-row">
                                 <input
                                   type="text"
+                                  draggable
+                                  onDragStart={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                  }}
                                   className="preflight-quick-add-input"
                                   placeholder="+ Tambah perlengkapan..."
                                   value={inlineEquipInput[c.id] || ""}
@@ -1484,9 +1663,13 @@ export default function SchedulePage() {
                   })
                 ) : (
                   <div className="schedule-empty-state">
-                    <span className="empty-sched-icon">✨</span>
+                    <span className="empty-sched-icon">
+                      {isDayDragOver ? "📥" : "✨"}
+                    </span>
                     <p className="empty-sched-text">
-                      Tidak ada jadwal di hari ini.
+                      {isDayDragOver
+                        ? `Lepas untuk pindah ke hari ${dayData.dayName}`
+                        : "Tidak ada jadwal di hari ini."}
                     </p>
                   </div>
                 )}
