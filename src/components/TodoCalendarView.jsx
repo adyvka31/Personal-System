@@ -598,7 +598,7 @@ export default function TodoCalendarView({
                             </p>
                             <div className="week-card-footer">
                               <span className="week-card-cat">{t.category}</span>
-                              <div className="todo-row-actions">
+                              <div className="todo-row-actions" onClick={(e) => e.stopPropagation()}>
                                 {onEditTodo && (
                                   <button
                                     type="button"
@@ -712,7 +712,7 @@ export default function TodoCalendarView({
                                     </div>
                                   </div>
                                 </div>
-                                <div className="slot-block-right">
+                                <div className="slot-block-right" onClick={(e) => e.stopPropagation()}>
                                   <span className="slot-block-time">⏰ {t.timeStr}</span>
                                   {onEditTodo && (
                                     <button

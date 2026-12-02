@@ -226,6 +226,100 @@ export function getNextPrayerInfo(timings = DEFAULT_TIMINGS, nowDate = new Date(
 }
 
 let activeAzanAudio = null;
+let unlockedAzanAudio = null;
+let sharedAudioCtx = null;
+let isAudioUnlocked = false;
+let isPrimingAudio = false;
+let unlockListenersAttached = false;
+
+function getSharedAudioContext() {
+  if (typeof window === "undefined") return null;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new AudioCtx();
+  }
+  return sharedAudioCtx;
+}
+
+/**
+ * Membuka kunci audio (HTMLAudioElement & AudioContext) pada interaksi pertama pengguna
+ * agar pemutaran azan otomatis oleh timer background tidak diblokir oleh kebijakan autoplay browser.
+ */
+export function initPrayerAudioUnlock() {
+  if (typeof window === "undefined" || unlockListenersAttached) return;
+  unlockListenersAttached = true;
+
+  const unlockHandler = () => {
+    if (isAudioUnlocked) {
+      cleanup();
+      return;
+    }
+
+    try {
+      const ctx = getSharedAudioContext();
+      if (ctx) {
+        if (ctx.state === "suspended") {
+          ctx.resume().catch(() => {});
+        }
+        const buffer = ctx.createBuffer(1, 1, 22050);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start(0);
+      }
+    } catch {
+      // Abaikan jika AudioContext belum siap
+    }
+
+    if (!isAzanPlaying() && !isPrimingAudio) {
+      try {
+        if (!unlockedAzanAudio) {
+          unlockedAzanAudio = new Audio("/azan.mp3");
+          unlockedAzanAudio.preload = "auto";
+        }
+        isPrimingAudio = true;
+        unlockedAzanAudio.muted = true;
+        unlockedAzanAudio.volume = 0;
+        const p = unlockedAzanAudio.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            if (isPrimingAudio && activeAzanAudio !== unlockedAzanAudio) {
+              unlockedAzanAudio.pause();
+              unlockedAzanAudio.currentTime = 0;
+              unlockedAzanAudio.muted = false;
+              unlockedAzanAudio.volume = 1.0;
+            }
+            isPrimingAudio = false;
+            isAudioUnlocked = true;
+            cleanup();
+          }).catch(() => {
+            isPrimingAudio = false;
+            if (unlockedAzanAudio) {
+              unlockedAzanAudio.muted = false;
+              unlockedAzanAudio.volume = 1.0;
+            }
+          });
+        } else {
+          isPrimingAudio = false;
+          isAudioUnlocked = true;
+          cleanup();
+        }
+      } catch {
+        isPrimingAudio = false;
+      }
+    }
+  };
+
+  const events = ["pointerdown", "touchstart", "keydown", "click"];
+  const cleanup = () => {
+    events.forEach((evt) => window.removeEventListener(evt, unlockHandler, true));
+  };
+
+  events.forEach((evt) =>
+    window.addEventListener(evt, unlockHandler, { capture: true, passive: true }),
+  );
+}
 
 export function stopAzanAudio() {
   if (activeAzanAudio) {
@@ -252,10 +346,18 @@ export function playAzanAudio({ src = "/azan.mp3", onEnded, onError } = {}) {
   if (typeof window === "undefined") return null;
 
   stopAzanAudio();
+  isPrimingAudio = false;
 
   try {
-    const audio = new Audio(src);
+    const useUnlocked = Boolean(unlockedAzanAudio && src === "/azan.mp3");
+    const audio = useUnlocked ? unlockedAzanAudio : new Audio(src);
+    audio.muted = false;
     audio.volume = 1.0;
+    try {
+      audio.currentTime = 0;
+    } catch {
+      // ignore if metadata not loaded yet
+    }
     activeAzanAudio = audio;
 
     const handleEnded = () => {
@@ -266,36 +368,46 @@ export function playAzanAudio({ src = "/azan.mp3", onEnded, onError } = {}) {
       if (onEnded) onEnded();
     };
 
+    const handleError = (err) => {
+      console.warn("Gagal memuat audio azan, beralih ke nada pengingat:", err);
+      if (activeAzanAudio === audio) {
+        activeAzanAudio = null;
+      }
+      playPrayerChime();
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("azan-playback-ended"));
+        if (onError) onError(err);
+      }, 1600);
+    };
+
     audio.addEventListener("ended", handleEnded, { once: true });
-    audio.addEventListener(
-      "error",
-      (err) => {
-        console.warn("Gagal memuat audio azan, beralih ke nada pengingat:", err);
-        if (activeAzanAudio === audio) {
-          activeAzanAudio = null;
-        }
-        playPrayerChime();
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent("azan-playback-ended"));
-          if (onError) onError(err);
-        }, 1600);
-      },
-      { once: true },
-    );
+    audio.addEventListener("error", handleError, { once: true });
 
     const playPromise = audio.play();
-    if (playPromise && typeof playPromise.catch === "function") {
-      playPromise.catch((err) => {
-        console.warn("Autoplay azan diblokir browser, memakai nada pengingat:", err);
-        if (activeAzanAudio === audio) {
-          activeAzanAudio = null;
-        }
-        playPrayerChime();
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent("azan-playback-ended"));
-          if (onError) onError(err);
-        }, 1600);
-      });
+    if (playPromise && typeof playPromise.then === "function") {
+      playPromise
+        .then(() => {
+          isAudioUnlocked = true;
+          window.dispatchEvent(new CustomEvent("azan-playback-started"));
+        })
+        .catch((err) => {
+          console.warn("Autoplay azan diblokir browser, memakai nada pengingat:", err);
+          audio.removeEventListener("ended", handleEnded);
+          audio.removeEventListener("error", handleError);
+          if (activeAzanAudio === audio) {
+            activeAzanAudio = null;
+          }
+          playPrayerChime();
+          if (err && err.name === "NotAllowedError") {
+            window.dispatchEvent(new CustomEvent("azan-autoplay-blocked"));
+            if (onError) onError(err);
+          } else {
+            setTimeout(() => {
+              window.dispatchEvent(new CustomEvent("azan-playback-ended"));
+              if (onError) onError(err);
+            }, 1600);
+          }
+        });
     }
 
     return audio;
@@ -312,24 +424,31 @@ export function playAzanAudio({ src = "/azan.mp3", onEnded, onError } = {}) {
 
 export function playPrayerChime() {
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-    const notes = [440, 554.37, 659.25, 880]; // A4 - C#5 - E5 - A5
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(freq, now + idx * 0.22);
-      gain.gain.setValueAtTime(0.001, now + idx * 0.22);
-      gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.22 + 0.05);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.22 + 0.8);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + idx * 0.22);
-      osc.stop(now + idx * 0.22 + 0.85);
-    });
+    const ctx = getSharedAudioContext();
+    if (!ctx) return;
+    const playNotes = () => {
+      const now = ctx.currentTime;
+      const notes = [440, 554.37, 659.25, 880]; // A4 - C#5 - E5 - A5
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.22);
+        gain.gain.setValueAtTime(0.001, now + idx * 0.22);
+        gain.gain.exponentialRampToValueAtTime(0.28, now + idx * 0.22 + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.22 + 0.8);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.22);
+        osc.stop(now + idx * 0.22 + 0.85);
+      });
+    };
+
+    if (ctx.state === "suspended") {
+      ctx.resume().then(playNotes).catch(() => {});
+    } else {
+      playNotes();
+    }
   } catch (err) {
     console.warn("Gagal memutar audio pengingat sholat:", err);
   }

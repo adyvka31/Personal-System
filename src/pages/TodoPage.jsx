@@ -611,23 +611,37 @@ export default function TodoPage({
     await handleChangeTodoPriority(todoId, priorityKey);
   };
 
-  // 7. HAPUS TUGAS DARI FIRESTORE
+  // 7. HAPUS TUGAS DARI FIRESTORE (PERMANEN DI KANBAN & KALENDER)
   const handleDeleteTodo = async (e, id) => {
-    e.stopPropagation();
+    if (e && typeof e.stopPropagation === "function") {
+      e.stopPropagation();
+    }
     const targetTodo = todos.find((t) => t.id === id);
     const confirmed = await askConfirm({
       title: "Hapus Tugas?",
-      message: `Yakin ingin menghapus tugas "${targetTodo?.title || "ini"}"?`,
+      message: `Yakin ingin menghapus tugas "${targetTodo?.title || "ini"}" secara permanen? Tugas juga akan dihapus dari Kalender.`,
       confirmText: "Ya, Hapus",
       variant: "danger",
     });
     if (!confirmed) return;
 
+    const previousTodos = todos;
+    if (setTodos) {
+      setTodos((prev) => prev.filter((t) => t.id !== id));
+    }
+
     try {
       await deleteDoc(doc(db, "todos", id));
-      notifyDelete(`Tugas "${targetTodo?.title || ""}" telah dihapus.`, "Tugas Dihapus 🗑️");
+      notifyDelete(
+        `Tugas "${targetTodo?.title || ""}" telah dihapus permanen dari Kanban & Kalender.`,
+        "Tugas Dihapus 🗑️",
+      );
     } catch (error) {
       console.error("Gagal menghapus tugas:", error);
+      if (setTodos) {
+        setTodos(previousTodos);
+      }
+      notifyError("Gagal menghapus tugas dari server. Coba lagi yaa.");
     }
   };
 
@@ -752,7 +766,7 @@ export default function TodoPage({
                 <span className="todo-row-note-preview">📝 {todo.notes}</span>
               )}
             </div>
-            <div className="todo-row-actions">
+            <div className="todo-row-actions" onClick={(e) => e.stopPropagation()}>
               <button
                 type="button"
                 className="hub-btn-icon-edit"

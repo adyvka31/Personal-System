@@ -28,6 +28,7 @@ import {
   parseTimeToMinutes,
   playAzanAudio,
   sendPrayerDesktopNotification,
+  initPrayerAudioUnlock,
 } from "./utils/prayerUtils";
 import { isDateInRange } from "./utils/cycleUtils";
 import "./utils/notification";
@@ -413,39 +414,30 @@ function AuthenticatedApp({ onLogout }) {
 
   // 8. BACKGROUND PENGINGAT WAKTU SHOLAT 5 WAKTU
   useEffect(() => {
+    initPrayerAudioUnlock();
+
     let active = true;
     let currentTimings = DEFAULT_TIMINGS;
+    let loadedDateKey = getTodayDateKey();
 
-    const loadTimings = async () => {
-      const settings = getPrayerSettings();
-      if (!settings.useAutoSchedule) {
-        currentTimings = settings.customTimings || DEFAULT_TIMINGS;
-        return;
-      }
-      try {
-        const fetched = await fetchCityPrayerTimings(settings.city, getTodayDateKey());
-        if (active && fetched) currentTimings = fetched;
-      } catch {
-        currentTimings = settings.customTimings || DEFAULT_TIMINGS;
-      }
-    };
-
-    loadTimings();
-
-    const checkPrayerTime = () => {
+    const checkPrayerTime = async () => {
       const settings = getPrayerSettings();
       if (!settings.reminderEnabled) return;
       if (isPeriodTodayHint) return; // Tidak mengganggu saat sedang haid / udzur
 
+      const curDateKey = getTodayDateKey();
+      if (curDateKey !== loadedDateKey) {
+        await loadTimings(curDateKey);
+      }
+
       const now = new Date();
       const nowMins = now.getHours() * 60 + now.getMinutes();
-      const curDateKey = getTodayDateKey();
 
       PRAYER_LIST.forEach((p) => {
         const pTime = currentTimings[p.key] || p.defaultTime;
         const pMins = parseTimeToMinutes(pTime);
-        // Trigger tepat pada menit waktu masuk sholat (toleransi 0-1 menit)
-        if (nowMins >= pMins && nowMins <= pMins + 1) {
+        // Toleransi 0-3 menit untuk mengantisipasi throttling timer di tab background
+        if (nowMins >= pMins && nowMins <= pMins + 3) {
           const notifiedKey = `ibadah_notified_${curDateKey}_${p.key}`;
           if (!localStorage.getItem(notifiedKey)) {
             localStorage.setItem(notifiedKey, "1");
@@ -470,14 +462,43 @@ function AuthenticatedApp({ onLogout }) {
       });
     };
 
-    const timer = setInterval(checkPrayerTime, 30000);
-    const onSettingsUpdate = () => loadTimings();
+    const loadTimings = async (dateKey = getTodayDateKey()) => {
+      loadedDateKey = dateKey;
+      const settings = getPrayerSettings();
+      if (!settings.useAutoSchedule) {
+        currentTimings = settings.customTimings || DEFAULT_TIMINGS;
+        return;
+      }
+      try {
+        const fetched = await fetchCityPrayerTimings(settings.city, dateKey);
+        if (active && fetched) currentTimings = fetched;
+      } catch {
+        currentTimings = settings.customTimings || DEFAULT_TIMINGS;
+      }
+    };
+
+    loadTimings().then(() => {
+      if (active) checkPrayerTime();
+    });
+
+    const timer = setInterval(checkPrayerTime, 20000);
+    const onSettingsUpdate = () => loadTimings().then(() => active && checkPrayerTime());
+    const onVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        checkPrayerTime();
+      }
+    };
+
     window.addEventListener("prayer-settings-updated", onSettingsUpdate);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+    window.addEventListener("focus", onVisibilityOrFocus);
 
     return () => {
       active = false;
       clearInterval(timer);
       window.removeEventListener("prayer-settings-updated", onSettingsUpdate);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+      window.removeEventListener("focus", onVisibilityOrFocus);
     };
   }, [isPeriodTodayHint]);
 

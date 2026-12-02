@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { stopAzanAudio } from "../utils/prayerUtils";
+import { stopAzanAudio, playAzanAudio } from "../utils/prayerUtils";
 
 export default function NotificationToast() {
   const [activeToast, setActiveToast] = useState(null);
@@ -48,6 +48,7 @@ export default function NotificationToast() {
 
 function ToastItem({ toast, onDismiss }) {
   const [isExiting, setIsExiting] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
   const triggerDismiss = useCallback(() => {
     setIsExiting(true);
@@ -61,11 +62,21 @@ function ToastItem({ toast, onDismiss }) {
       const handleAzanEnd = () => {
         triggerDismiss();
       };
+      const handleAutoplayBlocked = () => {
+        setAutoplayBlocked(true);
+      };
+      const handlePlaybackStarted = () => {
+        setAutoplayBlocked(false);
+      };
       window.addEventListener("azan-playback-ended", handleAzanEnd);
       window.addEventListener("azan-playback-stopped", handleAzanEnd);
+      window.addEventListener("azan-autoplay-blocked", handleAutoplayBlocked);
+      window.addEventListener("azan-playback-started", handlePlaybackStarted);
       return () => {
         window.removeEventListener("azan-playback-ended", handleAzanEnd);
         window.removeEventListener("azan-playback-stopped", handleAzanEnd);
+        window.removeEventListener("azan-autoplay-blocked", handleAutoplayBlocked);
+        window.removeEventListener("azan-playback-started", handlePlaybackStarted);
       };
     }
 
@@ -200,15 +211,30 @@ function ToastItem({ toast, onDismiss }) {
           <div className="toast-azan-actions">
             <span className="toast-azan-playing-label">
               <i className="toast-azan-live-dot" />
-              Azan sedang berkumandang...
+              {autoplayBlocked
+                ? "Suara otomatis diblokir browser — ketuk Putar:"
+                : "Azan sedang berkumandang..."}
             </span>
-            <button
-              type="button"
-              className="toast-azan-stop-btn"
-              onClick={handleCloseOrStop}
-            >
-              ⏹ Stop Azan
-            </button>
+            {autoplayBlocked ? (
+              <button
+                type="button"
+                className="toast-azan-stop-btn"
+                onClick={() => {
+                  setAutoplayBlocked(false);
+                  playAzanAudio();
+                }}
+              >
+                🔊 Putar Azan
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="toast-azan-stop-btn"
+                onClick={handleCloseOrStop}
+              >
+                ⏹ Stop Azan
+              </button>
+            )}
           </div>
         )}
       </div>

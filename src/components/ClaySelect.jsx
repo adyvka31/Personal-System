@@ -1,40 +1,61 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 
 /**
  * Custom Claymorphic Select Dropdown yang dirender menggunakan React Portal (document.body).
- * Tidak pernah terpotong oleh overflow modal popup maupun mendorong footer modal saat dibuka.
+ * Mendukung pencarian otomatis saat jumlah opsi banyak, serta tidak pernah terpotong oleh overflow modal.
  */
 export default function ClaySelect({
   value,
   onChange,
   options = [],
   placeholder = "-- Pilih --",
+  searchPlaceholder = "Cari...",
+  searchable,
   className = "",
   triggerClassName = "",
   compact = false,
   disabled = false,
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [menuStyle, setMenuStyle] = useState({});
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  const isSearchable =
+    typeof searchable === "boolean" ? searchable : options.length >= 8;
 
   const selectedOption = options.find((opt) => String(opt.value) === String(value));
   const displayLabel = selectedOption ? selectedOption.label : placeholder;
+
+  const filteredOptions = useMemo(() => {
+    if (!isSearchable || !searchQuery.trim()) return options;
+    const q = searchQuery.trim().toLowerCase();
+    return options.filter(
+      (opt) =>
+        String(opt.label || "").toLowerCase().includes(q) ||
+        String(opt.group || "").toLowerCase().includes(q),
+    );
+  }, [options, isSearchable, searchQuery]);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
     const viewportHeight = window.innerHeight;
     const viewportWidth = window.innerWidth;
-    const estimatedMenuHeight = Math.min(260, options.length * 40 + 16);
+    const searchHeaderHeight = isSearchable ? 48 : 0;
+    const estimatedMenuHeight = Math.min(
+      280,
+      options.length * 40 + 16 + searchHeaderHeight,
+    );
 
     const spaceBelow = viewportHeight - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
     const openUpward = spaceBelow < estimatedMenuHeight && spaceAbove > spaceBelow;
 
-    const minWidth = Math.max(rect.width, compact ? 130 : rect.width);
+    const minWidth = Math.max(rect.width, compact ? 160 : rect.width);
     const left = Math.min(rect.left, viewportWidth - minWidth - 12);
 
     if (openUpward) {
@@ -43,7 +64,7 @@ export default function ClaySelect({
         bottom: `${viewportHeight - rect.top + 6}px`,
         left: `${Math.max(12, left)}px`,
         width: `${minWidth}px`,
-        maxHeight: `${Math.min(260, spaceAbove)}px`,
+        maxHeight: `${Math.min(280, spaceAbove)}px`,
         zIndex: 2000000,
       });
     } else {
@@ -52,21 +73,34 @@ export default function ClaySelect({
         top: `${rect.bottom + 6}px`,
         left: `${Math.max(12, left)}px`,
         width: `${minWidth}px`,
-        maxHeight: `${Math.min(260, Math.max(120, spaceBelow))}px`,
+        maxHeight: `${Math.min(280, Math.max(140, spaceBelow))}px`,
         zIndex: 2000000,
       });
     }
-  }, [options.length, compact]);
+  }, [options.length, compact, isSearchable]);
 
   const handleToggle = () => {
     if (disabled) return;
     if (!isOpen) {
+      setSearchQuery("");
       updatePosition();
       setIsOpen(true);
     } else {
       setIsOpen(false);
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    if (isSearchable) {
+      const raf = requestAnimationFrame(() => {
+        searchInputRef.current?.focus();
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+    return undefined;
+  }, [isOpen, isSearchable]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -89,7 +123,6 @@ export default function ClaySelect({
     };
 
     const handleScrollOrResize = (e) => {
-      // Abaikan jika user sedang men-scroll di dalam dropdown menu itu sendiri
       if (menuRef.current && menuRef.current.contains(e.target)) {
         return;
       }
@@ -113,6 +146,7 @@ export default function ClaySelect({
     if (onChange) {
       onChange(optValue);
     }
+    setSearchQuery("");
     setIsOpen(false);
   };
 
@@ -142,28 +176,49 @@ export default function ClaySelect({
             style={menuStyle}
             role="listbox"
           >
-            {options.map((opt, idx) => {
-              const isSelected = String(opt.value) === String(value);
-              const showGroupHeader =
-                opt.group && (idx === 0 || options[idx - 1].group !== opt.group);
+            {isSearchable && (
+              <div
+                className="clay-dropdown-search-wrap"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  className="clay-dropdown-search-input"
+                  placeholder={searchPlaceholder}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+            )}
 
-              return (
-                <div key={`${opt.value}_${idx}`}>
-                  {showGroupHeader && (
-                    <div className="clay-dropdown-group-label">{opt.group}</div>
-                  )}
-                  <div
-                    role="option"
-                    aria-selected={isSelected}
-                    className={`clay-custom-dropdown-item ${isSelected ? "selected" : ""}`}
-                    onClick={() => handleSelect(opt.value)}
-                  >
-                    <span>{opt.label}</span>
-                    {isSelected && <span className="dropdown-check-mark">✓</span>}
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map((opt, idx) => {
+                const isSelected = String(opt.value) === String(value);
+                const showGroupHeader =
+                  opt.group &&
+                  (idx === 0 || filteredOptions[idx - 1].group !== opt.group);
+
+                return (
+                  <div key={`${opt.value}_${idx}`}>
+                    {showGroupHeader && (
+                      <div className="clay-dropdown-group-label">{opt.group}</div>
+                    )}
+                    <div
+                      role="option"
+                      aria-selected={isSelected}
+                      className={`clay-custom-dropdown-item ${isSelected ? "selected" : ""}`}
+                      onClick={() => handleSelect(opt.value)}
+                    >
+                      <span>{opt.label}</span>
+                      {isSelected && <span className="dropdown-check-mark">✓</span>}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            ) : (
+              <div className="clay-dropdown-empty-state">Tidak ditemukan</div>
+            )}
           </div>,
           document.body,
         )}
