@@ -10,6 +10,7 @@ import {
   computeEffectiveStreakState,
   subscribeStreakUpdates,
 } from "../utils/streakSystem";
+import { getPrayerSettings } from "../utils/prayerUtils";
 
 const STREAK_CAL_WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 
@@ -136,6 +137,44 @@ const PAGE_META = {
       </svg>
     ),
   },
+  ibadah: {
+    title: "Ibadah, Sholat & Hafalan",
+    subtitle:
+      "Pengingat sholat 5 waktu harian, amalan sunnah, serta manajemen murojaah & setoran hafalan",
+    icon: (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+      </svg>
+    ),
+  },
+  cycle: {
+    title: "Cycle & Haid Tracker",
+    subtitle:
+      "Kalender siklus menstruasi, prediksi haid & masa subur, catatan gejala harian, dan analisis",
+    icon: (
+      <svg
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+      </svg>
+    ),
+  },
 };
 
 export default function Header({
@@ -165,7 +204,16 @@ export default function Header({
   const [streakState, setStreakState] = useState(() =>
     computeEffectiveStreakState(),
   );
+  const [prayerCity, setPrayerCity] = useState(() => getPrayerSettings().city || "Jakarta");
   const streakWrapperRef = useRef(null);
+
+  useEffect(() => {
+    const syncPrayerCity = () => {
+      setPrayerCity(getPrayerSettings().city || "Jakarta");
+    };
+    window.addEventListener("prayer-settings-updated", syncPrayerCity);
+    return () => window.removeEventListener("prayer-settings-updated", syncPrayerCity);
+  }, []);
 
   const streakCalendarData = useMemo(() => {
     const year = streakCalMonth.getFullYear();
@@ -726,6 +774,30 @@ export default function Header({
             >
               <span>📅</span>
               <span className="view-switch-label">Kalender</span>
+            </button>
+          </div>
+        )}
+
+        {/* TOMBOL PENGATUR JADWAL & TES PENGINGAT KHUSUS DI HALAMAN IBADAH */}
+        {currentMenu === "ibadah" && (
+          <div className="header-ibadah-actions">
+            <button
+              type="button"
+              className="header-cloud-btn"
+              onClick={() => window.dispatchEvent(new CustomEvent("ibadah-open-settings"))}
+              title="Atur kota jadwal sholat, pengingat & target murojaah"
+            >
+              <span className="cloud-btn-icon">⚙️</span>
+              <span className="cloud-btn-text">Jadwal ({prayerCity})</span>
+            </button>
+            <button
+              type="button"
+              className="header-cloud-btn header-ibadah-test-btn"
+              onClick={() => window.dispatchEvent(new CustomEvent("ibadah-test-reminder"))}
+              title="Uji suara & notifikasi pengingat waktu sholat"
+            >
+              <span className="cloud-btn-icon">🔔</span>
+              <span className="cloud-btn-text">Tes Pengingat</span>
             </button>
           </div>
         )}

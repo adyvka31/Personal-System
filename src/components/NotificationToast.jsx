@@ -1,12 +1,18 @@
 import { useState, useEffect, useCallback } from "react";
+import { stopAzanAudio } from "../utils/prayerUtils";
 
 export default function NotificationToast() {
   const [activeToast, setActiveToast] = useState(null);
+  const [azanToast, setAzanToast] = useState(null);
 
   useEffect(() => {
     const handleNotification = (e) => {
       if (!e.detail) return;
-      // Maksimal 1 notifikasi aktif; notifikasi baru otomatis menggantikan yang lama
+      if (e.detail.isAzan || e.detail.persistent) {
+        setAzanToast(e.detail);
+        return;
+      }
+      // Maksimal 1 notifikasi non-azan aktif; notifikasi baru otomatis menggantikan yang lama
       setActiveToast(e.detail);
     };
 
@@ -14,17 +20,28 @@ export default function NotificationToast() {
     return () => window.removeEventListener("app-notification", handleNotification);
   }, []);
 
-  if (!activeToast) return null;
+  if (!activeToast && !azanToast) return null;
 
   return (
     <div className="clay-toast-portal" aria-live="polite">
-      <ToastItem
-        key={activeToast.id}
-        toast={activeToast}
-        onDismiss={() =>
-          setActiveToast((curr) => (curr && curr.id === activeToast.id ? null : curr))
-        }
-      />
+      {azanToast && (
+        <ToastItem
+          key={azanToast.id}
+          toast={azanToast}
+          onDismiss={() =>
+            setAzanToast((curr) => (curr && curr.id === azanToast.id ? null : curr))
+          }
+        />
+      )}
+      {activeToast && (
+        <ToastItem
+          key={activeToast.id}
+          toast={activeToast}
+          onDismiss={() =>
+            setActiveToast((curr) => (curr && curr.id === activeToast.id ? null : curr))
+          }
+        />
+      )}
     </div>
   );
 }
@@ -40,12 +57,31 @@ function ToastItem({ toast, onDismiss }) {
   }, [onDismiss]);
 
   useEffect(() => {
+    if (toast.persistent || toast.isAzan) {
+      const handleAzanEnd = () => {
+        triggerDismiss();
+      };
+      window.addEventListener("azan-playback-ended", handleAzanEnd);
+      window.addEventListener("azan-playback-stopped", handleAzanEnd);
+      return () => {
+        window.removeEventListener("azan-playback-ended", handleAzanEnd);
+        window.removeEventListener("azan-playback-stopped", handleAzanEnd);
+      };
+    }
+
     const timer = setTimeout(() => {
       triggerDismiss();
     }, toast.duration || 3800);
 
     return () => clearTimeout(timer);
-  }, [toast.id, toast.duration, triggerDismiss]);
+  }, [toast.id, toast.duration, toast.persistent, toast.isAzan, triggerDismiss]);
+
+  const handleCloseOrStop = () => {
+    if (toast.isAzan) {
+      stopAzanAudio();
+    }
+    triggerDismiss();
+  };
 
   // Status Icons & Theme Styling disesuaikan per action
   const statusMeta = {
@@ -128,6 +164,18 @@ function ToastItem({ toast, onDismiss }) {
       themeClass: "toast-theme-info",
       accentEmoji: "💡",
     },
+    azan: {
+      icon: (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+        </svg>
+      ),
+      badgeText: "AZAN",
+      themeClass: "toast-theme-azan",
+      accentEmoji: "🕌",
+    },
   };
 
   const meta = statusMeta[toast.type] || statusMeta.info;
@@ -148,24 +196,43 @@ function ToastItem({ toast, onDismiss }) {
           <h4 className="clay-toast-title">{toast.title}</h4>
         </div>
         {toast.message && <p className="clay-toast-message">{toast.message}</p>}
+        {toast.isAzan && (
+          <div className="toast-azan-actions">
+            <span className="toast-azan-playing-label">
+              <i className="toast-azan-live-dot" />
+              Azan sedang berkumandang...
+            </span>
+            <button
+              type="button"
+              className="toast-azan-stop-btn"
+              onClick={handleCloseOrStop}
+            >
+              ⏹ Stop Azan
+            </button>
+          </div>
+        )}
       </div>
 
       <button
         type="button"
         className="clay-toast-close-btn"
-        onClick={triggerDismiss}
-        aria-label="Tutup Notifikasi"
-        title="Tutup"
+        onClick={handleCloseOrStop}
+        aria-label={toast.isAzan ? "Stop Azan & Tutup" : "Tutup Notifikasi"}
+        title={toast.isAzan ? "Stop Azan" : "Tutup"}
       >
         ✕
       </button>
 
-      {/* Progress Bar Countdown */}
+      {/* Progress Bar Countdown (atau indikator live azan untuk toast persisten) */}
       <div className="clay-toast-progress-track">
-        <div
-          className="clay-toast-progress-bar"
-          style={{ animationDuration: `${toast.duration || 3800}ms` }}
-        />
+        {toast.persistent || toast.isAzan ? (
+          <div className="toast-azan-live-bar" />
+        ) : (
+          <div
+            className="clay-toast-progress-bar"
+            style={{ animationDuration: `${toast.duration || 3800}ms` }}
+          />
+        )}
       </div>
     </div>
   );

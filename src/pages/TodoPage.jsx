@@ -90,15 +90,18 @@ export default function TodoPage({
   const [dragOverPriority, setDragOverPriority] = useState(null);
   const wasKanbanDraggingRef = useRef(false);
 
-  // State Modal Tambah Tugas
+  // State Modal Tambah / Edit Tugas
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingTodoId, setEditingTodoId] = useState(null);
   const [newTodoTitle, setNewTodoTitle] = useState("");
   const [newTodoDate, setNewTodoDate] = useState(
     new Date().toISOString().split("T")[0],
   );
   const [newTodoTime, setNewTodoTime] = useState("23:59");
   const [newTodoPriority, setNewTodoPriority] = useState("urgent");
-  const [newTodoCategory, setNewTodoCategory] = useState("Praktikum");
+  const [newTodoCategory, setNewTodoCategory] = useState("Belajar UTBK");
+  const [newTodoDone, setNewTodoDone] = useState(false);
+  const [newTodoNotes, setNewTodoNotes] = useState("");
 
   const handleAddDeepWork = (mins) => {
     if (setDeepWorkMinutes) {
@@ -145,7 +148,18 @@ export default function TodoPage({
     { value: "medium", label: "Medium" },
     { value: "low", label: "Low" },
   ];
-  const CATEGORIES = ["Praktikum", "Kuliah", "Tugas", "Organisasi"];
+  const CATEGORIES = [
+    "Belajar UTBK",
+    "Try Out & Soal",
+    "Kuliah & Praktikum",
+    "Tugas & Laporan",
+    "Skill & Portofolio",
+    "Organisasi & Event",
+    "Rutinitas & Pribadi",
+  ];
+  const allCategoryOptions = Array.from(
+    new Set([...CATEGORIES, ...todos.map((t) => t.category).filter(Boolean)]),
+  );
 
   // 1. IZIN NOTIFIKASI BROWSER SAAT HALAMAN DIBUKA
   useEffect(() => {
@@ -320,22 +334,92 @@ export default function TodoPage({
   };
 
   const handleOpenModalWithPriority = (priority) => {
+    setEditingTodoId(null);
     setNewTodoPriority(priority);
     setNewTodoTitle("");
+    setNewTodoDate(new Date().toISOString().split("T")[0]);
+    setNewTodoTime("23:59");
+    setNewTodoCategory("Belajar UTBK");
+    setNewTodoDone(false);
+    setNewTodoNotes("");
     setIsModalOpen(true);
   };
 
   const handleOpenModalAtDate = (dateKey, timeStr = "23:59") => {
-    if (dateKey) setNewTodoDate(dateKey);
-    if (timeStr) setNewTodoTime(timeStr);
+    setEditingTodoId(null);
+    setNewTodoDate(dateKey || new Date().toISOString().split("T")[0]);
+    setNewTodoTime(timeStr || "23:59");
+    setNewTodoPriority("urgent");
+    setNewTodoCategory("Belajar UTBK");
     setNewTodoTitle("");
+    setNewTodoDone(false);
+    setNewTodoNotes("");
     setIsModalOpen(true);
   };
 
-  // 5. TAMBAH TUGAS KE FIRESTORE
-  const handleAddTodo = async (e) => {
+  const handleOpenEditModal = (todo) => {
+    if (!todo) return;
+    const parsed = parseTodoDeadline(todo.deadline, todo.createdAt);
+    setEditingTodoId(todo.id);
+    setNewTodoTitle(todo.title || "");
+    setNewTodoDate(parsed.dateKey);
+    setNewTodoTime(parsed.timeStr || "23:59");
+    setNewTodoPriority(todo.priority || "medium");
+    setNewTodoCategory(todo.category || "Belajar UTBK");
+    setNewTodoDone(Boolean(todo.done));
+    setNewTodoNotes(todo.notes || "");
+    setIsModalOpen(true);
+  };
+
+  // 5. TAMBAH / EDIT TUGAS KE FIRESTORE
+  const handleSaveTodo = async (e) => {
     e.preventDefault();
     if (!newTodoTitle.trim()) return;
+
+    const formattedDeadline = `${newTodoDate} • ${newTodoTime}`;
+
+    if (editingTodoId) {
+      const existing = todos.find((t) => t.id === editingTodoId);
+      const confirmed = await askConfirm({
+        title: "Simpan Perubahan Tugas?",
+        message: `Perbarui data tugas "${newTodoTitle.trim()}"?`,
+        confirmText: "Ya, Simpan Perubahan",
+        variant: "edit",
+      });
+      if (!confirmed) return;
+
+      try {
+        await updateDoc(doc(db, "todos", editingTodoId), {
+          title: newTodoTitle.trim(),
+          deadline: formattedDeadline,
+          priority: newTodoPriority,
+          category: newTodoCategory,
+          done: Boolean(newTodoDone),
+          notes: newTodoNotes.trim(),
+          updatedAt: Date.now(),
+        });
+
+        if (newTodoDone && !existing?.done) {
+          await igniteStreakActivity({
+            source: "todo",
+            label: newTodoTitle.trim(),
+          });
+        }
+
+        notifyEdit(
+          `Tugas "${newTodoTitle.trim()}" berhasil diperbarui!`,
+          "Tugas Diperbarui ✏️",
+        );
+        setEditingTodoId(null);
+        setNewTodoTitle("");
+        setNewTodoNotes("");
+        setIsModalOpen(false);
+      } catch (error) {
+        console.error("Gagal memperbarui tugas di Firestore:", error);
+        notifyError("Gagal memperbarui tugas ke server. Coba lagi yaa.");
+      }
+      return;
+    }
 
     const confirmed = await askConfirm({
       title: "Tambahkan Tugas Baru?",
@@ -345,7 +429,6 @@ export default function TodoPage({
     });
     if (!confirmed) return;
 
-    const formattedDeadline = `${newTodoDate} • ${newTodoTime}`;
     try {
       await addDoc(collection(db, "todos"), {
         title: newTodoTitle.trim(),
@@ -353,13 +436,16 @@ export default function TodoPage({
         priority: newTodoPriority,
         category: newTodoCategory,
         done: false,
+        notes: newTodoNotes.trim(),
         createdAt: Date.now(),
       });
       notifySuccess(`Tugas "${newTodoTitle.trim()}" ditambahkan ke To-Do List!`, "Tugas Ditambahkan ✨");
       setNewTodoTitle("");
+      setNewTodoNotes("");
       setIsModalOpen(false);
     } catch (error) {
       console.error("Gagal menambahkan tugas ke Firestore:", error);
+      notifyError("Gagal menambahkan tugas ke server. Coba lagi yaa.");
     }
   };
 
@@ -595,9 +681,15 @@ export default function TodoPage({
     }
   };
 
-  const urgentList = todos.filter((t) => t.priority === "urgent");
-  const mediumList = todos.filter((t) => t.priority === "medium");
-  const lowList = todos.filter((t) => t.priority === "low");
+  // Kanban hanya menampilkan tugas yang belum selesai (!t.done), history tetap tersimpan di Calendar view
+  const activeKanbanTodos = todos.filter((t) => !t.done);
+  const urgentList = activeKanbanTodos.filter((t) => t.priority === "urgent");
+  const mediumList = activeKanbanTodos.filter((t) => t.priority === "medium");
+  const lowList = activeKanbanTodos.filter((t) => t.priority === "low");
+
+  const allUrgentList = todos.filter((t) => t.priority === "urgent");
+  const allMediumList = todos.filter((t) => t.priority === "medium");
+  const allLowList = todos.filter((t) => t.priority === "low");
 
   const calcProgress = (list) => {
     if (!list.length) return 0;
@@ -605,7 +697,7 @@ export default function TodoPage({
     return Math.round((completed / list.length) * 100);
   };
 
-  const renderTodoList = (list, priorityKey) => {
+  const renderTodoList = (list, allListForPrio, priorityKey) => {
     const priorityLabelMap = {
       urgent: "Urgent",
       medium: "Medium",
@@ -614,11 +706,14 @@ export default function TodoPage({
     const isDropTarget = dragOverPriority === priorityKey;
 
     if (list.length === 0) {
+      const hasCompletedHistory = allListForPrio.some((t) => t.done);
       return (
         <p className={`empty-state-text ${isDropTarget ? "kanban-drop-hint" : ""}`}>
           {isDropTarget
             ? `📥 Lepas untuk pindahkan ke ${priorityLabelMap[priorityKey]}`
-            : "Belum ada tugas di kategori ini."}
+            : hasCompletedHistory
+              ? `🎉 Semua tugas ${priorityLabelMap[priorityKey]} sudah selesai! Riwayat tersimpan di Kalender.`
+              : "Belum ada tugas aktif di kategori ini."}
         </p>
       );
     }
@@ -637,7 +732,7 @@ export default function TodoPage({
               if (wasKanbanDraggingRef.current) return;
               handleToggleDone(todo.id, todo.done);
             }}
-            title="Seret ke kolom Urgent, Medium, atau Low untuk mengubah prioritas"
+            title="Centang jika selesai (otomatis pindah ke riwayat Kalender), atau seret untuk pindah prioritas"
           >
             <input
               type="checkbox"
@@ -653,14 +748,31 @@ export default function TodoPage({
               <span className="todo-deadline">
                 🏷️ {todo.category} • 📅 {formatIndoDate(todo.deadline, "Tanpa tenggat")}
               </span>
+              {todo.notes && (
+                <span className="todo-row-note-preview">📝 {todo.notes}</span>
+              )}
             </div>
-            <button
-              className="hub-btn-icon-danger"
-              onClick={(e) => handleDeleteTodo(e, todo.id)}
-              title="Hapus tugas"
-            >
-              🗑️
-            </button>
+            <div className="todo-row-actions">
+              <button
+                type="button"
+                className="hub-btn-icon-edit"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleOpenEditModal(todo);
+                }}
+                title="Edit tugas"
+              >
+                ✏️
+              </button>
+              <button
+                type="button"
+                className="hub-btn-icon-danger"
+                onClick={(e) => handleDeleteTodo(e, todo.id)}
+                title="Hapus tugas"
+              >
+                🗑️
+              </button>
+            </div>
           </div>
         ))}
       </div>
@@ -674,165 +786,88 @@ export default function TodoPage({
           todos={todos}
           onToggleDone={handleToggleDone}
           onDeleteTodo={handleDeleteTodo}
+          onEditTodo={handleOpenEditModal}
           onRescheduleTodo={handleRescheduleTodo}
           onOpenCreateModal={handleOpenModalAtDate}
-          categories={CATEGORIES}
+          categories={allCategoryOptions}
         />
       ) : (
         <>
-          {/* 1. 3 KOLOM KANBAN */}
+          {/* 1. 3 KOLOM KANBAN (HANYA TUGAS AKTIF / BELUM SELESAI) */}
           <div className="todo-3-columns-grid">
-            {/* Kolom Urgent */}
-            <div
-              className={`clay-card-3d todo-column-card urgent-col ${
-                dragOverPriority === "urgent" ? "is-drag-over" : ""
-              }`}
-              onDragOver={(e) => handlePriorityDragOver(e, "urgent")}
-              onDragLeave={(e) => handlePriorityDragLeave(e, "urgent")}
-              onDrop={(e) => handleDropOnPriorityColumn(e, "urgent")}
-            >
-              <div className="todo-col-header-group">
-                <div className="todo-col-header-top">
-                  <div className="todo-col-title-wrap">
-                    <span className="todo-priority-dot urgent" />
-                    <h4 className="todo-col-title">Urgent</h4>
-                    <span className="todo-count-badge urgent">
-                      {urgentList.length} Tugas
-                    </span>
+            {[
+              {
+                key: "urgent",
+                label: "Urgent",
+                activeList: urgentList,
+                allList: allUrgentList,
+              },
+              {
+                key: "medium",
+                label: "Medium",
+                activeList: mediumList,
+                allList: allMediumList,
+              },
+              {
+                key: "low",
+                label: "Low",
+                activeList: lowList,
+                allList: allLowList,
+              },
+            ].map((col) => (
+              <div
+                key={col.key}
+                className={`clay-card-3d todo-column-card ${col.key}-col ${
+                  dragOverPriority === col.key ? "is-drag-over" : ""
+                }`}
+                onDragOver={(e) => handlePriorityDragOver(e, col.key)}
+                onDragLeave={(e) => handlePriorityDragLeave(e, col.key)}
+                onDrop={(e) => handleDropOnPriorityColumn(e, col.key)}
+              >
+                <div className="todo-col-header-group">
+                  <div className="todo-col-header-top">
+                    <div className="todo-col-title-wrap">
+                      <span className={`todo-priority-dot ${col.key}`} />
+                      <h4 className="todo-col-title">{col.label}</h4>
+                      <span className={`todo-count-badge ${col.key}`}>
+                        {col.activeList.length} Aktif
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className={`todo-col-add-btn ${col.key}`}
+                      onClick={() => handleOpenModalWithPriority(col.key)}
+                      title={`Tambah tugas ${col.label}`}
+                    >
+                      + Tambah Tugas
+                    </button>
                   </div>
-                  <button
-                    className="todo-col-add-btn urgent"
-                    onClick={() => handleOpenModalWithPriority("urgent")}
-                    title="Tambah tugas Urgent"
-                  >
-                    + Tambah Tugas
-                  </button>
+
+                  <div className="todo-col-progress-box">
+                    <div className="todo-col-progress-meta">
+                      <span>
+                        {col.allList.filter((t) => t.done).length}/{col.allList.length}{" "}
+                        Selesai
+                      </span>
+                      <span className="todo-col-progress-percent">
+                        {calcProgress(col.allList)}%
+                      </span>
+                    </div>
+                    <div className="todo-col-progress-track">
+                      <div
+                        className={`todo-col-progress-fill ${col.key}`}
+                        style={{ width: `${calcProgress(col.allList)}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
 
-                <div className="todo-col-progress-box">
-                  <div className="todo-col-progress-meta">
-                    <span>
-                      {urgentList.filter((t) => t.done).length}/{urgentList.length}{" "}
-                      Selesai
-                    </span>
-                    <span className="todo-col-progress-percent">
-                      {calcProgress(urgentList)}%
-                    </span>
-                  </div>
-                  <div className="todo-col-progress-track">
-                    <div
-                      className="todo-col-progress-fill urgent"
-                      style={{ width: `${calcProgress(urgentList)}%` }}
-                    />
-                  </div>
+                <div className="clay-todo-scroll-box">
+                  {renderTodoList(col.activeList, col.allList, col.key)}
                 </div>
               </div>
-
-              <div className="clay-todo-scroll-box">
-                {renderTodoList(urgentList, "urgent")}
-              </div>
-            </div>
-
-        {/* Kolom Medium */}
-        <div
-          className={`clay-card-3d todo-column-card medium-col ${
-            dragOverPriority === "medium" ? "is-drag-over" : ""
-          }`}
-          onDragOver={(e) => handlePriorityDragOver(e, "medium")}
-          onDragLeave={(e) => handlePriorityDragLeave(e, "medium")}
-          onDrop={(e) => handleDropOnPriorityColumn(e, "medium")}
-        >
-          <div className="todo-col-header-group">
-            <div className="todo-col-header-top">
-              <div className="todo-col-title-wrap">
-                <span className="todo-priority-dot medium" />
-                <h4 className="todo-col-title">Medium</h4>
-                <span className="todo-count-badge medium">
-                  {mediumList.length} Tugas
-                </span>
-              </div>
-              <button
-                className="todo-col-add-btn medium"
-                onClick={() => handleOpenModalWithPriority("medium")}
-                title="Tambah tugas Medium"
-              >
-                + Tambah Tugas
-              </button>
-            </div>
-
-            <div className="todo-col-progress-box">
-              <div className="todo-col-progress-meta">
-                <span>
-                  {mediumList.filter((t) => t.done).length}/{mediumList.length}{" "}
-                  Selesai
-                </span>
-                <span className="todo-col-progress-percent">
-                  {calcProgress(mediumList)}%
-                </span>
-              </div>
-              <div className="todo-col-progress-track">
-                <div
-                  className="todo-col-progress-fill medium"
-                  style={{ width: `${calcProgress(mediumList)}%` }}
-                />
-              </div>
-            </div>
+            ))}
           </div>
-
-          <div className="clay-todo-scroll-box">
-            {renderTodoList(mediumList, "medium")}
-          </div>
-        </div>
-
-        {/* Kolom Low */}
-        <div
-          className={`clay-card-3d todo-column-card low-col ${
-            dragOverPriority === "low" ? "is-drag-over" : ""
-          }`}
-          onDragOver={(e) => handlePriorityDragOver(e, "low")}
-          onDragLeave={(e) => handlePriorityDragLeave(e, "low")}
-          onDrop={(e) => handleDropOnPriorityColumn(e, "low")}
-        >
-          <div className="todo-col-header-group">
-            <div className="todo-col-header-top">
-              <div className="todo-col-title-wrap">
-                <span className="todo-priority-dot low" />
-                <h4 className="todo-col-title">Low</h4>
-                <span className="todo-count-badge low">
-                  {lowList.length} Tugas
-                </span>
-              </div>
-              <button
-                className="todo-col-add-btn low"
-                onClick={() => handleOpenModalWithPriority("low")}
-                title="Tambah tugas Low"
-              >
-                + Tambah Tugas
-              </button>
-            </div>
-
-            <div className="todo-col-progress-box">
-              <div className="todo-col-progress-meta">
-                <span>
-                  {lowList.filter((t) => t.done).length}/{lowList.length}{" "}
-                  Selesai
-                </span>
-                <span className="todo-col-progress-percent">
-                  {calcProgress(lowList)}%
-                </span>
-              </div>
-              <div className="todo-col-progress-track">
-                <div
-                  className="todo-col-progress-fill low"
-                  style={{ width: `${calcProgress(lowList)}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="clay-todo-scroll-box">{renderTodoList(lowList, "low")}</div>
-        </div>
-      </div>
 
       {/* 2. SECTION BAWAH (60% STICKY NOTES : 40% FOCUS TIMER / STOPWATCH) */}
       <div className="todo-bottom-row-60-40">
@@ -1102,37 +1137,53 @@ export default function TodoPage({
         </>
       )}
 
-      {/* 3. MODAL POPUP TAMBAH TUGAS */}
+      {/* 3. MODAL POPUP TAMBAH / EDIT TUGAS */}
       {isModalOpen && (
         <div
           className="clay-modal-overlay"
-          onClick={() => setIsModalOpen(false)}
+          onClick={() => {
+            setIsModalOpen(false);
+            setEditingTodoId(null);
+          }}
         >
           <div className="clay-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="clay-modal-header">
               <div className="clay-modal-title-wrap">
-                <span className="modal-icon-badge">📋</span>
+                <span className="modal-icon-badge">
+                  {editingTodoId ? "✏️" : "📋"}
+                </span>
                 <div>
-                  <h3 className="clay-card-title">Buat Tugas Baru</h3>
+                  <h3 className="clay-card-title">
+                    {editingTodoId ? "Edit Tugas" : "Buat Tugas Baru"}
+                  </h3>
+                  <p className="clay-card-subtitle">
+                    {editingTodoId
+                      ? "Perbarui seluruh rincian tugas atau jadwal"
+                      : "Target belajar gap year hingga aktivitas kuliah"}
+                  </p>
                 </div>
               </div>
               <button
+                type="button"
                 className="clay-modal-close-btn"
-                onClick={() => setIsModalOpen(false)}
+                onClick={() => {
+                  setIsModalOpen(false);
+                  setEditingTodoId(null);
+                }}
               >
                 ✕
               </button>
             </div>
 
-            <form className="clay-modal-form" onSubmit={handleAddTodo}>
+            <form className="clay-modal-form" onSubmit={handleSaveTodo}>
               <div className="clay-form-group">
                 <label className="clay-form-label">
-                  Nama Tugas / Praktikum
+                  Nama Tugas / Target Belajar
                 </label>
                 <input
                   type="text"
                   className="clay-form-input"
-                  placeholder="Laporan Praktikum Fisika Bab 5..."
+                  placeholder="Review Penalaran Matematika / Laporan Praktikum..."
                   value={newTodoTitle}
                   onChange={(e) => setNewTodoTitle(e.target.value)}
                   required
@@ -1179,21 +1230,53 @@ export default function TodoPage({
                   <ClaySelect
                     value={newTodoCategory}
                     onChange={(val) => setNewTodoCategory(val)}
-                    options={CATEGORIES.map((c) => ({ value: c, label: c }))}
+                    options={allCategoryOptions.map((c) => ({ value: c, label: c }))}
                   />
                 </div>
               </div>
+
+              <div className="clay-form-group">
+                <label className="clay-form-label">
+                  Catatan Tambahan (Opsional)
+                </label>
+                <textarea
+                  className="clay-form-input"
+                  rows={2}
+                  placeholder="Detail materi, link latihan, atau catatan penting..."
+                  value={newTodoNotes}
+                  onChange={(e) => setNewTodoNotes(e.target.value)}
+                />
+              </div>
+
+              {editingTodoId && (
+                <div className="clay-form-group">
+                  <label className="todo-edit-done-toggle">
+                    <input
+                      type="checkbox"
+                      className="clay-checkbox"
+                      checked={Boolean(newTodoDone)}
+                      onChange={(e) => setNewTodoDone(e.target.checked)}
+                    />
+                    <span>
+                      Tandai tugas sudah selesai (tersimpan di riwayat Kalender)
+                    </span>
+                  </label>
+                </div>
+              )}
 
               <div className="clay-modal-actions">
                 <button
                   type="button"
                   className="clay-btn-secondary hub-btn-half"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={() => {
+                    setIsModalOpen(false);
+                    setEditingTodoId(null);
+                  }}
                 >
                   Batal
                 </button>
                 <button type="submit" className="clay-btn-primary hub-btn-half">
-                  Simpan Tugas
+                  {editingTodoId ? "Simpan Perubahan" : "Simpan Tugas"}
                 </button>
               </div>
             </form>

@@ -1,3 +1,16 @@
+const INDO_LONG_FMT = new Intl.DateTimeFormat("id-ID", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
+const INDO_SHORT_FMT = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
 /**
  * Memformat tanggal ke format "Hari, Tanggal Bulan Tahun" (contoh: "Selasa, 1 Desember 2026").
  * Aman dari pergeseran timezone untuk string ISO "YYYY-MM-DD".
@@ -12,12 +25,7 @@ export function formatIndoDate(dateInput, fallback = "Baru saja") {
     const [year, month, day] = isoDate.split("-").map(Number);
     const d = new Date(year, month - 1, day);
     if (!isNaN(d.getTime())) {
-      return `${d.toLocaleDateString("id-ID", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-      })} • ${timePart}`;
+      return `${INDO_LONG_FMT.format(d)} • ${timePart}`;
     }
   }
 
@@ -33,12 +41,7 @@ export function formatIndoDate(dateInput, fallback = "Baru saja") {
     return str;
   }
 
-  return dateObj.toLocaleDateString("id-ID", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  return INDO_LONG_FMT.format(dateObj);
 }
 
 /**
@@ -62,9 +65,5 @@ export function formatIndoDateShort(dateInput, fallback = "-") {
     return String(dateInput);
   }
 
-  return dateObj.toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  return INDO_SHORT_FMT.format(dateObj);
 }

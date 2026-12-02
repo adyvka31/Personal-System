@@ -93,10 +93,12 @@ export const markAllDailyHeaderNotificationsRead = () => {
 };
 
 export const showNotification = ({
-  type = "info", // "success" | "edit" | "delete" | "reset" | "warning" | "error" | "info"
+  type = "info", // "success" | "edit" | "delete" | "reset" | "warning" | "error" | "info" | "azan"
   title = "",
   message = "",
   duration = 3800,
+  persistent = false,
+  isAzan = false,
 }) => {
   if (typeof window === "undefined") return;
 
@@ -108,6 +110,7 @@ export const showNotification = ({
     warning: "Perhatian 💡",
     error: "Terjadi Kendala ⚠️",
     info: "Pemberitahuan ℹ️",
+    azan: "Waktunya Sholat 🕌",
   };
 
   const resolvedTitle = title || defaultTitles[type] || "Informasi";
@@ -127,11 +130,24 @@ export const showNotification = ({
       title: resolvedTitle,
       message,
       duration,
+      persistent: Boolean(persistent),
+      isAzan: Boolean(isAzan),
       createdAt: Date.now(),
     },
   });
 
   window.dispatchEvent(event);
+};
+
+export const notifyAzan = (message, title = "Waktunya Sholat 🕌") => {
+  showNotification({
+    type: "azan",
+    title,
+    message,
+    duration: 0,
+    persistent: true,
+    isAzan: true,
+  });
 };
 
 export const notifySuccess = (message, title = "Berhasil Disimpan ✨") => {

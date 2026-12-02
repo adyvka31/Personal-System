@@ -9,11 +9,20 @@ export default function TodoCalendarView({
   todos = [],
   onToggleDone,
   onDeleteTodo,
+  onEditTodo,
   onRescheduleTodo,
   onOpenCreateModal,
-  categories = ["Praktikum", "Kuliah", "Tugas", "Organisasi"],
+  categories = [
+    "Belajar UTBK",
+    "Try Out & Soal",
+    "Kuliah & Praktikum",
+    "Tugas & Laporan",
+    "Skill & Portofolio",
+    "Organisasi & Event",
+    "Rutinitas & Pribadi",
+  ],
 }) {
-  const [calSubMode, setCalSubMode] = useState("month"); // "day" | "week" | "month"
+  const [calSubMode, setCalSubMode] = useState("day"); // "day" | "week" | "month"
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [viewMonthDate, setViewMonthDate] = useState(() => new Date());
   const [filterCategory, setFilterCategory] = useState("all");
@@ -589,14 +598,29 @@ export default function TodoCalendarView({
                             </p>
                             <div className="week-card-footer">
                               <span className="week-card-cat">{t.category}</span>
-                              <button
-                                type="button"
-                                className="hub-btn-icon-danger todo-cal-mini-del"
-                                onClick={(e) => onDeleteTodo(e, t.id)}
-                                title="Hapus tugas"
-                              >
-                                🗑️
-                              </button>
+                              <div className="todo-row-actions">
+                                {onEditTodo && (
+                                  <button
+                                    type="button"
+                                    className="hub-btn-icon-edit todo-cal-mini-del"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      onEditTodo(t);
+                                    }}
+                                    title="Edit tugas"
+                                  >
+                                    ✏️
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="hub-btn-icon-danger todo-cal-mini-del"
+                                  onClick={(e) => onDeleteTodo(e, t.id)}
+                                  title="Hapus tugas"
+                                >
+                                  🗑️
+                                </button>
+                              </div>
                             </div>
                           </div>
                         ))
@@ -690,6 +714,19 @@ export default function TodoCalendarView({
                                 </div>
                                 <div className="slot-block-right">
                                   <span className="slot-block-time">⏰ {t.timeStr}</span>
+                                  {onEditTodo && (
+                                    <button
+                                      type="button"
+                                      className="hub-btn-icon-edit"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onEditTodo(t);
+                                      }}
+                                      title="Edit tugas"
+                                    >
+                                      ✏️
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
                                     className="hub-btn-icon-danger"
@@ -940,6 +977,9 @@ export default function TodoCalendarView({
                 <h4 className={`todo-cal-detail-title ${detailTodo.done ? "done" : ""}`}>
                   {detailTodo.title}
                 </h4>
+                {detailTodo.notes && (
+                  <p className="todo-cal-detail-notes">📝 {detailTodo.notes}</p>
+                )}
                 <div className="todo-cal-detail-meta">
                   <span className="queue-cat-badge">🏷️ {detailTodo.category}</span>
                   <span className={`queue-prio-badge ${detailTodo.priority}`}>
@@ -996,18 +1036,32 @@ export default function TodoCalendarView({
               <div className="clay-modal-actions">
                 <button
                   type="button"
-                  className="clay-btn-confirm-danger hub-btn-half"
+                  className="clay-btn-confirm-danger"
                   onClick={async (e) => {
                     const targetId = detailTodo.id;
                     setDetailTodoId(null);
                     await onDeleteTodo(e, targetId);
                   }}
                 >
-                  🗑️ Hapus Tugas
+                  🗑️ Hapus
                 </button>
+                {onEditTodo && (
+                  <button
+                    type="button"
+                    className="clay-btn-secondary"
+                    onClick={() => {
+                      const target = detailTodo;
+                      setDetailTodoId(null);
+                      onEditTodo(target);
+                    }}
+                  >
+                    ✏️ Edit Tugas
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="clay-btn-primary hub-btn-half"
+                  className="clay-btn-primary"
+                  style={{ flex: 1 }}
                   onClick={() => {
                     onToggleDone(detailTodo.id, detailTodo.done);
                     setDetailTodoId(null);

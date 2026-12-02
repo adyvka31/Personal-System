@@ -10,6 +10,8 @@ import AcademicPage from "./pages/AcademicPage";
 import { UTBK_SYLLABUS, STUDENT_SYLLABUS } from "./constants/syllabusData";
 import FinancePage from "./pages/FinancePage";
 import SchedulePage from "./pages/SchedulePage";
+import WorshipPage from "./pages/WorshipPage";
+import PeriodTrackerPage from "./pages/PeriodTrackerPage";
 import NotificationToast from "./components/NotificationToast";
 import ConfirmDialog from "./components/ConfirmDialog";
 import StreakCelebrationModal from "./components/StreakCelebrationModal";
@@ -17,7 +19,17 @@ import LoginPage from "./pages/LoginPage";
 import { getAuthSessionStatus, clearAuthSession } from "./utils/auth";
 import { getTodayDateKey, msUntilNextLocalMidnight } from "./utils/dateUtils";
 import { askConfirm } from "./utils/confirmDialog";
-import { notifyInfo, notifyWarning } from "./utils/notification";
+import { notifyInfo, notifyWarning, notifyAzan } from "./utils/notification";
+import {
+  PRAYER_LIST,
+  DEFAULT_TIMINGS,
+  getPrayerSettings,
+  fetchCityPrayerTimings,
+  parseTimeToMinutes,
+  playAzanAudio,
+  sendPrayerDesktopNotification,
+} from "./utils/prayerUtils";
+import { isDateInRange } from "./utils/cycleUtils";
 import "./utils/notification";
 import "./App.css";
 
@@ -30,6 +42,10 @@ const ROUTE_MAP = {
   "/tracker": "akademik",
   "/finance": "finance",
   "/jadwal": "jadwal",
+  "/ibadah": "ibadah",
+  "/solat": "ibadah",
+  "/tracker-haid": "cycle",
+  "/haid": "cycle",
 };
 
 const MENU_TO_PATH = {
@@ -39,6 +55,8 @@ const MENU_TO_PATH = {
   akademik: "/akademik",
   finance: "/finance",
   jadwal: "/jadwal",
+  ibadah: "/ibadah",
+  cycle: "/tracker-haid",
 };
 
 export default function App() {
@@ -376,6 +394,93 @@ function AuthenticatedApp({ onLogout }) {
     };
   }, []);
 
+  // 7. SINKRONISASI CYCLE PERIODS UNTUK INTEGRASI HINT MODE UDZUR DI IBADAH
+  const [cyclePeriods, setCyclePeriods] = useState([]);
+  useEffect(() => {
+    const unsub = onSnapshot(
+      collection(db, "cycle_periods"),
+      (snapshot) => {
+        setCyclePeriods(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {},
+    );
+    return () => unsub();
+  }, []);
+
+  const isPeriodTodayHint = cyclePeriods.some((p) =>
+    isDateInRange(todayKey, p.startDate, p.endDate || p.startDate),
+  );
+
+  // 8. BACKGROUND PENGINGAT WAKTU SHOLAT 5 WAKTU
+  useEffect(() => {
+    let active = true;
+    let currentTimings = DEFAULT_TIMINGS;
+
+    const loadTimings = async () => {
+      const settings = getPrayerSettings();
+      if (!settings.useAutoSchedule) {
+        currentTimings = settings.customTimings || DEFAULT_TIMINGS;
+        return;
+      }
+      try {
+        const fetched = await fetchCityPrayerTimings(settings.city, getTodayDateKey());
+        if (active && fetched) currentTimings = fetched;
+      } catch {
+        currentTimings = settings.customTimings || DEFAULT_TIMINGS;
+      }
+    };
+
+    loadTimings();
+
+    const checkPrayerTime = () => {
+      const settings = getPrayerSettings();
+      if (!settings.reminderEnabled) return;
+      if (isPeriodTodayHint) return; // Tidak mengganggu saat sedang haid / udzur
+
+      const now = new Date();
+      const nowMins = now.getHours() * 60 + now.getMinutes();
+      const curDateKey = getTodayDateKey();
+
+      PRAYER_LIST.forEach((p) => {
+        const pTime = currentTimings[p.key] || p.defaultTime;
+        const pMins = parseTimeToMinutes(pTime);
+        // Trigger tepat pada menit waktu masuk sholat (toleransi 0-1 menit)
+        if (nowMins >= pMins && nowMins <= pMins + 1) {
+          const notifiedKey = `ibadah_notified_${curDateKey}_${p.key}`;
+          if (!localStorage.getItem(notifiedKey)) {
+            localStorage.setItem(notifiedKey, "1");
+            if (settings.soundEnabled) {
+              playAzanAudio();
+              notifyAzan(
+                `Sudah masuk waktu Sholat ${p.label} (${pTime}). Yuk luangkan waktu sejenak untuk menunaikan sholat.`,
+                `Waktunya Sholat ${p.label}`,
+              );
+            } else {
+              notifyInfo(
+                `Sudah masuk waktu Sholat ${p.label} (${pTime}). Yuk luangkan waktu sejenak untuk sholat 🌸`,
+                `Waktunya Sholat ${p.label} 🕌`,
+              );
+            }
+            sendPrayerDesktopNotification(
+              `Waktunya Sholat ${p.label} (${pTime})`,
+              "Luangkan waktu sejenak untuk menunaikan sholat.",
+            );
+          }
+        }
+      });
+    };
+
+    const timer = setInterval(checkPrayerTime, 30000);
+    const onSettingsUpdate = () => loadTimings();
+    window.addEventListener("prayer-settings-updated", onSettingsUpdate);
+
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("prayer-settings-updated", onSettingsUpdate);
+    };
+  }, [isPeriodTodayHint]);
+
   // 3. SHARED STATES LABWRITE
   const [paperKey, setPaperKey] = useState("A4");
   const [paperTemplate, setPaperTemplate] = useState("default");
@@ -512,6 +617,16 @@ function AuthenticatedApp({ onLogout }) {
             <SchedulePage
               warRoomConfig={warRoomConfig}
             />
+          )}
+
+          {currentMenu === "ibadah" && (
+            <WorshipPage
+              isPeriodTodayHint={isPeriodTodayHint}
+            />
+          )}
+
+          {currentMenu === "cycle" && (
+            <PeriodTrackerPage />
           )}
         </div>
       </div>

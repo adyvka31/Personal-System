@@ -31,6 +31,31 @@ body {
   border: none !important;
 }
 
+/* Global Custom Scrollbar (Seragam untuk halaman & seluruh kontainer) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(178, 146, 227, 0.55) rgba(243, 237, 248, 0.7);
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background-color: rgba(243, 237, 248, 0.7);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(178, 146, 227, 0.55);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(147, 108, 212, 0.78);
+}
+
 /* ==========================================================================
    2. SIDEBAR MENU LAYOUT & DESIGN (Claymorphism & Soft Pastel Style)
    ========================================================================== */
@@ -134,12 +159,17 @@ body {
 }
 
 .sidebar-menu-list::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
+}
+
+.sidebar-menu-list::-webkit-scrollbar-track {
+  background-color: rgba(243, 237, 248, 0.7);
+  border-radius: 9999px;
 }
 
 .sidebar-menu-list::-webkit-scrollbar-thumb {
-  background: rgba(178, 146, 227, 0.45);
-  border-radius: 999px;
+  background-color: rgba(178, 146, 227, 0.55);
+  border-radius: 9999px;
 }
 
 .sidebar-menu-item {
@@ -1066,6 +1096,7 @@ body {
   width: 100%;
   height: 100%;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 30px;
   max-width: 1280px;
   margin: 0 auto;
@@ -1126,6 +1157,10 @@ body {
 }
 
 /* Efek Hover yang Seragam & Elegan */
+.clay-stat-card.interactive-clay {
+  cursor: pointer;
+}
+
 .clay-stat-card.interactive-clay:hover {
   transform: translateY(-2px);
   box-shadow:
@@ -1134,9 +1169,14 @@ body {
     inset 0 -2px 3px rgba(126, 103, 156, 0.2);
 }
 
+.clay-stat-card.interactive-clay:active {
+  transform: scale(0.985);
+}
+
 .clay-icon-box {
   width: 46px;
   height: 46px;
+  flex-shrink: 0;
   background: #ffffff;
   border-radius: 14px;
   display: flex;
@@ -1463,11 +1503,16 @@ body {
 }
 
 .clay-doc-scroll-box::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
+}
+
+.clay-doc-scroll-box::-webkit-scrollbar-track {
+  background-color: rgba(243, 237, 248, 0.7);
+  border-radius: 9999px;
 }
 
 .clay-doc-scroll-box::-webkit-scrollbar-thumb {
-  background-color: #ebddef;
+  background-color: rgba(178, 146, 227, 0.55);
   border-radius: 9999px;
 }
 
@@ -1485,11 +1530,16 @@ body {
 
 /* Bilah Scrollbar Tipis & Senada */
 .clay-todo-scroll-box::-webkit-scrollbar {
-  width: 4px;
+  width: 6px;
+}
+
+.clay-todo-scroll-box::-webkit-scrollbar-track {
+  background-color: rgba(243, 237, 248, 0.7);
+  border-radius: 9999px;
 }
 
 .clay-todo-scroll-box::-webkit-scrollbar-thumb {
-  background-color: #ebddef;
+  background-color: rgba(178, 146, 227, 0.55);
   border-radius: 9999px;
 }
 
@@ -3732,6 +3782,7 @@ body {
   width: 100%;
   height: 100%;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding: 30px;
   max-width: 1280px;
   margin: 0 auto;
@@ -8128,7 +8179,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .subtest-chapters-list::-webkit-scrollbar {
-  width: 5px;
+  width: 6px;
 }
 
 .subtest-chapters-list::-webkit-scrollbar-thumb {
@@ -8137,7 +8188,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .subtest-chapters-list::-webkit-scrollbar-track {
-  background-color: rgba(243, 237, 248, 0.65);
+  background-color: rgba(243, 237, 248, 0.7);
   border-radius: 9999px;
 }
 
@@ -10182,6 +10233,16 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   border: 1.5px solid rgba(225, 29, 72, 0.45);
 }
 
+.clay-toast-card.toast-theme-azan {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(236, 253, 245, 0.98) 100%);
+  border: 1.5px solid rgba(16, 185, 129, 0.45);
+  padding: 16px 18px 18px 16px;
+  box-shadow:
+    0 12px 28px rgba(16, 185, 129, 0.16),
+    inset 0 2px 3px rgba(255, 255, 255, 0.96),
+    inset 0 -3px 5px rgba(16, 185, 129, 0.08);
+}
+
 /* Toast Icon Wrap */
 .clay-toast-icon-wrap {
   position: relative;
@@ -10228,6 +10289,76 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   background: #ffe4e6;
   color: #e11d48;
   box-shadow: 0 4px 14px rgba(225, 29, 72, 0.22);
+}
+
+.toast-theme-azan .clay-toast-icon-wrap {
+  background: #d1fae5;
+  color: #059669;
+  box-shadow:
+    0 4px 12px rgba(16, 185, 129, 0.22),
+    inset 0 1px 2px rgba(255, 255, 255, 0.9);
+}
+
+.toast-azan-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px dashed rgba(16, 185, 129, 0.28);
+}
+
+.toast-azan-playing-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #047857;
+}
+
+.toast-azan-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22);
+  animation: azanDotPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes azanDotPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.25); opacity: 0.7; }
+}
+
+.toast-azan-stop-btn {
+  background: linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%);
+  color: #be123c;
+  border: 1px solid rgba(244, 63, 94, 0.38);
+  border-radius: 12px;
+  padding: 6px 13px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  box-shadow:
+    0 3px 8px rgba(244, 63, 94, 0.14),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 3px rgba(190, 18, 60, 0.12);
+  transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.toast-azan-stop-btn:hover {
+  transform: translateY(-1px);
+  background: linear-gradient(135deg, #fecdd3 0%, #fda4af 100%);
+  border-color: #f43f5e;
+}
+
+.toast-azan-stop-btn:active {
+  transform: translateY(1px);
 }
 
 .toast-emoji-badge {
@@ -10287,6 +10418,11 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .toast-theme-delete .toast-status-badge {
   background: #fecdd3;
   color: #9f1239;
+}
+
+.toast-theme-azan .toast-status-badge {
+  background: #a7f3d0;
+  color: #065f46;
 }
 
 .clay-toast-title {
@@ -10359,6 +10495,19 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 .toast-theme-delete .clay-toast-progress-bar {
   background: linear-gradient(90deg, #fb7185, #e11d48);
+}
+
+.toast-azan-live-bar {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #10b981, #059669, #34d399, #10b981);
+  background-size: 200% 100%;
+  animation: azanPulseBar 1.8s linear infinite;
+}
+
+@keyframes azanPulseBar {
+  0% { background-position: 0% 0%; }
+  100% { background-position: 200% 0%; }
 }
 
 @keyframes toastProgress {
@@ -11010,17 +11159,17 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 }
 
 .todo-cal-week-grid::-webkit-scrollbar {
-  height: 7px;
+  height: 6px;
 }
 
 .todo-cal-week-grid::-webkit-scrollbar-thumb {
-  background: rgba(178, 146, 227, 0.45);
-  border-radius: 999px;
+  background-color: rgba(178, 146, 227, 0.55);
+  border-radius: 9999px;
 }
 
 .todo-cal-week-grid::-webkit-scrollbar-track {
-  background: rgba(243, 237, 248, 0.7);
-  border-radius: 999px;
+  background-color: rgba(243, 237, 248, 0.7);
+  border-radius: 9999px;
 }
 
 .todo-cal-week-col {
@@ -13071,5 +13220,2113 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
     right: 12px;
     width: auto;
     max-width: none;
+  }
+}
+
+
+/* ==========================================================================
+   TODO EDIT ACTIONS & NOTES PREVIEW
+   ========================================================================== */
+.todo-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.todo-row-note-preview {
+  display: block;
+  font-size: 11px;
+  color: #6b5a78;
+  margin-top: 2px;
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.todo-cal-detail-notes {
+  margin: 0;
+  font-size: 12.5px;
+  color: #5b4d69;
+  background: rgba(237, 233, 254, 0.45);
+  padding: 8px 12px;
+  border-radius: 10px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.todo-edit-done-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #4a3d56;
+  cursor: pointer;
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.28);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+/* ==========================================================================
+   HALAMAN IBADAH, SHOLAT 5 WAKTU & MUROJAAH HAFALAN
+   ========================================================================== */
+.header-ibadah-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.header-ibadah-test-btn {
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.42);
+  box-shadow:
+    0 4px 10px rgba(16, 185, 129, 0.14),
+    inset 0 2px 2px rgba(255, 255, 255, 0.95),
+    inset 0 -2.5px 3px rgba(16, 185, 129, 0.22);
+}
+
+.header-ibadah-test-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffffff 0%, #ecfdf5 100%);
+  border-color: #10b981;
+  color: #047857;
+}
+
+/* Background hijau halus selaras 100% dengan gaya War Room Banner */
+.war-room-banner.ibadah-hero-banner {
+  background: linear-gradient(135deg, #eefcf5 0%, #f6fef9 50%, #ecfdf5 100%);
+  border: 1.5px solid rgba(16, 185, 129, 0.32);
+  contain: layout style paint;
+  box-shadow:
+    0 8px 24px rgba(16, 185, 129, 0.11),
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 4px rgba(16, 185, 129, 0.09);
+}
+
+.war-room-banner.ibadah-hero-banner .war-room-mode-pill {
+  background: linear-gradient(135deg, #10b981, #059669);
+  box-shadow: 0 2px 5px rgba(5, 150, 105, 0.25);
+}
+
+.war-room-banner.ibadah-hero-banner .war-room-target-sub {
+  color: #047857;
+}
+
+.war-room-banner.ibadah-hero-banner .war-countdown-box {
+  contain: content;
+  background: linear-gradient(145deg, #ffffff 0%, #f0fdf4 100%);
+  border: 1.5px solid rgba(16, 185, 129, 0.38);
+  box-shadow:
+    0 10px 22px rgba(16, 185, 129, 0.14),
+    0 3px 8px rgba(126, 103, 156, 0.06),
+    inset 0 2px 3px rgba(255, 255, 255, 0.98),
+    inset 0 -3px 6px rgba(16, 185, 129, 0.14);
+}
+
+.war-room-banner.ibadah-hero-banner .countdown-prefix {
+  color: #059669;
+}
+
+.ibadah-reminder-pill,
+.ibadah-sync-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+.ibadah-countdown-val {
+  font-size: 24px;
+  font-weight: 900;
+  color: #065f46;
+  letter-spacing: 0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ibadah-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(340px, 1fr);
+  gap: 24px;
+  align-items: stretch;
+  margin-bottom: 24px;
+}
+
+.ibadah-main-card,
+.ibadah-cal-card {
+  padding: 24px 28px;
+  min-height: 600px;
+  max-height: 680px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  contain: layout style;
+}
+
+.ibadah-date-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.ibadah-date-nav-pill {
+  min-width: 240px;
+  height: 42px;
+  justify-content: space-between;
+  padding: 6px 12px;
+  gap: 10px;
+}
+
+.ibadah-date-center-btn {
+  white-space: nowrap;
+  padding: 4px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ibadah-uzur-toggle-btn {
+  background: #fdf2f8;
+  color: #be185d;
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  border-radius: 16px;
+  height: 42px;
+  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow:
+    0 3px 8px rgba(236, 72, 153, 0.12),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 3px rgba(190, 24, 93, 0.14);
+  transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.ibadah-uzur-toggle-btn:hover {
+  background: #fce7f3;
+  border-color: #ec4899;
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 5px 12px rgba(236, 72, 153, 0.2),
+    inset 0 1px 2px rgba(255, 255, 255, 0.95),
+    inset 0 -2px 3px rgba(190, 24, 93, 0.18);
+}
+
+.ibadah-uzur-toggle-btn:active {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 2px 4px rgba(190, 24, 93, 0.25),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.7);
+}
+
+.ibadah-uzur-toggle-btn.active {
+  background: #fbcfe8;
+  border-color: #ec4899;
+  color: #9d174d;
+  box-shadow:
+    0 4px 12px rgba(236, 72, 153, 0.24),
+    inset 0 1px 2px rgba(255, 255, 255, 0.85),
+    inset 0 -2px 3px rgba(157, 23, 77, 0.22);
+}
+
+.ibadah-period-hint-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  background: #fdf2f8;
+  border: 1px dashed rgba(236, 72, 153, 0.45);
+  border-radius: 14px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9d174d;
+}
+
+.ibadah-prayers-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 6px 6px 2px;
+}
+
+.ibadah-prayer-row {
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.3);
+  border-radius: 18px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+  box-shadow:
+    0 3px 8px rgba(126, 103, 156, 0.07),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 3px rgba(126, 103, 156, 0.14);
+}
+
+.ibadah-prayer-row:hover {
+  border-color: #a78bfa;
+  background-color: #f6f1fc;
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 6px 14px rgba(126, 103, 156, 0.13),
+    inset 0 1px 2px rgba(255, 255, 255, 0.98),
+    inset 0 -2px 4px rgba(126, 103, 156, 0.18);
+}
+
+.ibadah-prayer-row:active {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 3px 5px rgba(105, 75, 145, 0.22),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.75);
+}
+
+.ibadah-prayer-row.is-current {
+  background: #fefce8;
+  border-color: rgba(234, 179, 8, 0.55);
+  box-shadow:
+    0 4px 12px rgba(234, 179, 8, 0.14),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 3px rgba(161, 98, 7, 0.15);
+}
+
+.ibadah-prayer-row.is-current:hover {
+  background: #fef9c3;
+  border-color: #eab308;
+}
+
+.ibadah-prayer-row.is-done {
+  background: #ecfdf5;
+  border-color: rgba(16, 185, 129, 0.4);
+  box-shadow:
+    0 3px 10px rgba(16, 185, 129, 0.1),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 3px rgba(5, 120, 80, 0.14);
+}
+
+.ibadah-prayer-row.is-done:hover {
+  background: #d1fae5;
+  border-color: #10b981;
+}
+
+.ibadah-prayer-row.is-uzur {
+  background: #fdf2f8;
+  border-color: rgba(244, 114, 182, 0.35);
+  opacity: 0.92;
+}
+
+.ibadah-prayer-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.ibadah-prayer-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(126, 103, 156, 0.1);
+}
+
+.ibadah-prayer-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ibadah-prayer-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ibadah-prayer-name {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #4a3d56;
+}
+
+.ibadah-prayer-rakaat {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #7c3aed;
+  background: #ede9fe;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.ibadah-prayer-time {
+  font-size: 11.5px;
+  color: #726382;
+}
+
+.ibadah-status-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.ibadah-status-badge.done {
+  background: #d1fae5;
+  color: #047857;
+}
+
+.ibadah-status-badge.now {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.ibadah-status-badge.waiting {
+  background: #ede9fe;
+  color: #6d28d9;
+}
+
+.ibadah-status-badge.pending {
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.ibadah-status-badge.uzur {
+  background: #fce7f3;
+  color: #be185d;
+}
+
+.ibadah-quality-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-left: 32px;
+}
+
+.ibadah-quality-chip {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  background: #ffffff;
+  color: #047857;
+  cursor: pointer;
+  box-shadow:
+    0 2px 6px rgba(16, 185, 129, 0.1),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1.5px 2px rgba(5, 150, 105, 0.14);
+  transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.ibadah-quality-chip:hover {
+  border-color: #10b981;
+  background: #ecfdf5;
+  transform: translateY(-1px);
+}
+
+.ibadah-quality-chip:active {
+  transform: translateY(1px);
+}
+
+.ibadah-quality-chip.quality-qadha {
+  border-color: rgba(139, 92, 246, 0.35);
+  color: #6d28d9;
+  box-shadow:
+    0 2px 6px rgba(124, 58, 237, 0.1),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1.5px 2px rgba(109, 40, 217, 0.14);
+}
+
+.ibadah-quality-chip.quality-qadha:hover {
+  border-color: #8b5cf6;
+  background: #f5f3ff;
+}
+
+.ibadah-quality-chip.quality-telat {
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #b45309;
+  box-shadow:
+    0 2px 6px rgba(245, 158, 11, 0.12),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1.5px 2px rgba(180, 83, 9, 0.14);
+}
+
+.ibadah-quality-chip.quality-telat:hover {
+  border-color: #f59e0b;
+  background: #fffbeb;
+}
+
+.ibadah-quality-chip.active,
+.ibadah-quality-chip.active:hover {
+  background: #10b981;
+  color: #ffffff;
+  border-color: #10b981;
+  box-shadow:
+    0 3px 8px rgba(16, 185, 129, 0.28),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 3px rgba(6, 95, 70, 0.25);
+}
+
+.ibadah-quality-chip.quality-qadha.active,
+.ibadah-quality-chip.quality-qadha.active:hover {
+  background: #8b5cf6;
+  color: #ffffff;
+  border-color: #8b5cf6;
+  box-shadow:
+    0 3px 8px rgba(139, 92, 246, 0.28),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 3px rgba(76, 29, 149, 0.25);
+}
+
+.ibadah-quality-chip.quality-telat.active,
+.ibadah-quality-chip.quality-telat.active:hover {
+  background: #f59e0b;
+  color: #ffffff;
+  border-color: #f59e0b;
+  box-shadow:
+    0 3px 8px rgba(245, 158, 11, 0.28),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 3px rgba(146, 64, 14, 0.25);
+}
+
+/* SECTION SINGLE FULL-WIDTH: AMALAN SUNNAH & HARIAN */
+.ibadah-sunnah-standalone-card {
+  width: 100%;
+  padding: 24px 28px;
+  contain: layout style;
+}
+
+.ibadah-sunnah-progress-pill {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #5b21b6;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  white-space: nowrap;
+}
+
+.ibadah-sunnah-standalone-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ibadah-sunnah-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f3edf8;
+  border: 1px solid rgba(178, 146, 227, 0.35);
+  border-radius: 16px;
+  padding: 12px 14px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4a3d56;
+  cursor: pointer;
+  box-shadow:
+    0 3px 8px rgba(126, 103, 156, 0.08),
+    inset 0 1px 2px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 3px rgba(126, 103, 156, 0.15);
+  transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.ibadah-sunnah-pill:hover {
+  background: #ede5f4;
+  border-color: #a78bfa;
+  color: #3b2e42;
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 5px 12px rgba(126, 103, 156, 0.14),
+    inset 0 1px 2px rgba(255, 255, 255, 0.96),
+    inset 0 -2px 4px rgba(126, 103, 156, 0.2);
+}
+
+.ibadah-sunnah-pill:active {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 3px 5px rgba(105, 75, 145, 0.25),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.7);
+}
+
+.ibadah-sunnah-pill.active,
+.ibadah-sunnah-pill.active:hover {
+  background: #b292e3;
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow:
+    0 4px 12px rgba(178, 146, 227, 0.38),
+    inset 0 1px 2px rgba(255, 255, 255, 0.5),
+    inset 0 -2px 3px rgba(85, 65, 115, 0.24);
+}
+
+.sunnah-check-mark {
+  margin-left: auto;
+  font-weight: 800;
+}
+
+.ibadah-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8c7b9e;
+  margin-top: 14px;
+  margin-bottom: 8px;
+}
+
+.ibadah-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 7px;
+  padding: 2px;
+}
+
+.ibadah-cal-cell {
+  min-height: 58px;
+  border-radius: 12px;
+  border: 1px solid rgba(178, 146, 227, 0.24);
+  background: #fbf9fd;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  padding: 4px;
+  position: relative;
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.85),
+    inset 0 -1.5px 2.5px rgba(126, 103, 156, 0.08);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.ibadah-cal-cell:hover {
+  border-color: #8b5cf6;
+  background-color: #f3edf8;
+}
+
+.ibadah-cal-cell:active {
+  transform: scale(0.96);
+}
+
+.ibadah-cal-cell.ibadah-streak-start {
+  border-top-right-radius: 6px;
+  border-bottom-right-radius: 6px;
+}
+
+.ibadah-cal-cell.ibadah-streak-mid {
+  border-radius: 6px;
+}
+
+.ibadah-cal-cell.ibadah-streak-end {
+  border-top-left-radius: 6px;
+  border-bottom-left-radius: 6px;
+}
+
+.ibadah-cal-cell.ibadah-streak-start::after,
+.ibadah-cal-cell.ibadah-streak-mid::after {
+  content: "";
+  position: absolute;
+  right: -9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 6px;
+  background: linear-gradient(90deg, #fbbf24, #f59e0b);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.ibadah-cal-cell.muted {
+  opacity: 0.4;
+}
+
+.ibadah-cal-cell.lvl-full {
+  background: #d1fae5;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+.ibadah-cal-cell.lvl-full:hover {
+  background: #bbf7d0;
+  border-color: #10b981;
+}
+
+.ibadah-cal-cell.lvl-mid {
+  background: #fef3c7;
+  border-color: rgba(245, 158, 11, 0.45);
+}
+.ibadah-cal-cell.lvl-mid:hover {
+  background: #fde68a;
+  border-color: #f59e0b;
+}
+
+.ibadah-cal-cell.lvl-low {
+  background: #fee2e2;
+  border-color: rgba(244, 63, 94, 0.35);
+}
+.ibadah-cal-cell.lvl-low:hover {
+  background: #fecdd3;
+  border-color: #f43f5e;
+}
+
+.ibadah-cal-cell.lvl-uzur {
+  background: #fce7f3;
+  border-color: rgba(236, 72, 153, 0.4);
+}
+.ibadah-cal-cell.lvl-uzur:hover {
+  background: #fbcfe8;
+  border-color: #ec4899;
+}
+
+/* Penanda Streak Antar Hari (>1 hari 5/5 Tepat Waktu + Amalan Sunnah) */
+.ibadah-cal-cell.is-ibadah-streak {
+  background: linear-gradient(145deg, #dcfce7 0%, #fef3c7 100%);
+  border-color: #f59e0b;
+  box-shadow: 0 2px 8px rgba(245, 158, 11, 0.2);
+}
+
+.ibadah-cal-cell.is-ibadah-streak:hover {
+  background: linear-gradient(145deg, #bbf7d0 0%, #fde68a 100%);
+  border-color: #d97706;
+}
+
+.ibadah-cal-cell.is-today {
+  box-shadow: inset 0 0 0 1.5px #a855f7;
+}
+
+.ibadah-cal-cell.is-selected {
+  border-color: #6d28d9;
+  box-shadow:
+    inset 0 0 0 2px #6d28d9,
+    0 3px 8px rgba(109, 40, 217, 0.16);
+}
+
+.ibadah-cal-num {
+  font-size: 12px;
+  font-weight: 800;
+  color: #4a3d56;
+}
+
+.ibadah-cal-dot-label {
+  font-size: 9px;
+  font-weight: 800;
+  color: #6b5a78;
+}
+
+.ibadah-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #726382;
+}
+
+.ibadah-cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.leg-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 4px;
+  display: inline-block;
+}
+.leg-dot.full { background: #a7f3d0; }
+.leg-dot.mid { background: #fde68a; }
+.leg-dot.low { background: #fecdd3; }
+.leg-dot.uzur { background: #fbcfe8; }
+
+.ibadah-month-summary-box {
+  padding-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.ibadah-ms-sunnah strong {
+  color: #059669;
+}
+
+.ibadah-ms-item {
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.28);
+  border-radius: 16px;
+  padding: 12px 10px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  box-shadow:
+    0 3px 8px rgba(126, 103, 156, 0.06),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 3px rgba(126, 103, 156, 0.12);
+}
+
+.ibadah-ms-item strong {
+  font-size: 17px;
+  font-weight: 900;
+  color: #5b21b6;
+}
+
+.ibadah-ms-item span {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8c7b9e;
+}
+
+.ibadah-manual-times-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+  gap: 10px;
+}
+
+/* Murojaah & Setoran Layout */
+.ibadah-hafalan-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.ibadah-hafalan-card,
+.ibadah-setoran-card {
+  padding: 24px 28px;
+  min-height: 620px;
+  max-height: 680px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  contain: layout style;
+}
+
+.ibadah-card-actions-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ibadah-murojaah-target-bar {
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.25);
+  border-radius: 14px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+.ibadah-hafalan-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+.ibadah-hafalan-toolbar .clay-form-input {
+  height: 42px;
+  padding: 0 14px;
+  box-sizing: border-box;
+}
+
+.ibadah-hafalan-filter-wrap {
+  width: 195px;
+  flex-shrink: 0;
+}
+
+.ibadah-hafalan-filter-wrap .clay-custom-select-trigger {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+
+.ibadah-hafalan-list,
+.ibadah-setoran-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 6px 6px 2px;
+}
+
+.ibadah-hafalan-item,
+.ibadah-setoran-item {
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.3);
+  border-radius: 18px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow:
+    0 3px 8px rgba(126, 103, 156, 0.06),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 3px rgba(126, 103, 156, 0.12);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.ibadah-hafalan-item:hover,
+.ibadah-setoran-item:hover {
+  border-color: #b292e3;
+  transform: translateY(-1px);
+  box-shadow:
+    0 6px 14px rgba(126, 103, 156, 0.11),
+    inset 0 1px 2px rgba(255, 255, 255, 0.95),
+    inset 0 -2px 3px rgba(126, 103, 156, 0.15);
+}
+
+.ibadah-hafalan-item.status-mutqin {
+  border-left: 4px solid #10b981;
+}
+.ibadah-hafalan-item.status-butuh_murojaah {
+  border-left: 4px solid #f59e0b;
+}
+.ibadah-hafalan-item.status-proses {
+  border-left: 4px solid #8b5cf6;
+}
+.ibadah-hafalan-item.status-belum {
+  border-left: 4px solid #94a3b8;
+}
+
+.ibadah-hafalan-top,
+.ibadah-setoran-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ibadah-hafalan-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ibadah-hafalan-title-row h4,
+.ibadah-setoran-material {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #4a3d56;
+}
+
+.ibadah-ayat-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+.ibadah-hafalan-meta,
+.ibadah-setoran-meta {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #726382;
+  font-weight: 600;
+}
+
+.ibadah-haf-status-pill {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ibadah-haf-status-pill.mutqin { background: #d1fae5; color: #047857; }
+.ibadah-haf-status-pill.butuh_murojaah { background: #fef3c7; color: #b45309; }
+.ibadah-haf-status-pill.proses { background: #ede9fe; color: #6d28d9; }
+.ibadah-haf-status-pill.belum { background: #f1f5f9; color: #475569; }
+
+.ibadah-hafalan-notes {
+  margin: 6px 0 0 0;
+  font-size: 11.5px;
+  color: #5b4d69;
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 6px 10px;
+  border: 1px solid rgba(178, 146, 227, 0.2);
+}
+
+.ibadah-hafalan-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ibadah-murojaah-btn {
+  background: #b292e3;
+  color: #ffffff;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow:
+    0 3px 10px rgba(178, 146, 227, 0.28),
+    inset 0 1px 2px rgba(255, 255, 255, 0.5),
+    inset 0 -2px 3px rgba(85, 65, 115, 0.22);
+  transition: transform 0.14s ease, background-color 0.14s ease;
+}
+
+.ibadah-murojaah-btn:hover {
+  background: #a382d6;
+  transform: translateY(-1.5px);
+  box-shadow:
+    0 5px 14px rgba(178, 146, 227, 0.36),
+    inset 0 1px 2px rgba(255, 255, 255, 0.6);
+}
+
+.ibadah-murojaah-btn:active {
+  transform: translateY(1.5px);
+  box-shadow:
+    inset 0 2px 4px rgba(85, 65, 115, 0.3),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.5);
+}
+
+.ibadah-murojaah-btn.done-today,
+.ibadah-murojaah-btn.done-today:hover {
+  background: #10b981;
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow:
+    0 3px 10px rgba(16, 185, 129, 0.28),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 3px rgba(6, 95, 70, 0.24);
+}
+
+.ibadah-setoran-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.ibadah-setoran-type,
+.ibadah-setoran-grade {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.ibadah-setoran-type.ziyadah { background: #ede9fe; color: #6d28d9; }
+.ibadah-setoran-type.murojaah { background: #dbeafe; color: #1d4ed8; }
+.ibadah-setoran-type.tasmi { background: #fce7f3; color: #be185d; }
+
+.ibadah-setoran-grade.mumtaz { background: #d1fae5; color: #047857; }
+.ibadah-setoran-grade.jayyid_jiddan { background: #e0f2fe; color: #0369a1; }
+.ibadah-setoran-grade.jayyid { background: #fef3c7; color: #b45309; }
+.ibadah-setoran-grade.ulang { background: #fee2e2; color: #be123c; }
+
+/* ==========================================================================
+   HALAMAN CYCLE & HAID TRACKER
+   ========================================================================== */
+.war-room-banner.cycle-hero-banner {
+  background: linear-gradient(135deg, #fff1f5 0%, #fff7fa 50%, #fdf2f8 100%);
+  border: 1.5px solid rgba(236, 72, 153, 0.28);
+  box-shadow:
+    0 8px 24px rgba(236, 72, 153, 0.1),
+    inset 0 2px 3px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 4px rgba(236, 72, 153, 0.08);
+  align-items: center;
+  gap: 20px;
+}
+
+.war-room-banner.cycle-hero-banner .war-room-mode-pill {
+  background: linear-gradient(135deg, #f472b6, #ec4899);
+  box-shadow: 0 2px 5px rgba(236, 72, 153, 0.25);
+}
+
+.cycle-hero-ring-wrap {
+  position: relative;
+  width: 104px;
+  height: 104px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cycle-ring-svg {
+  width: 104px;
+  height: 104px;
+  transform: rotate(-90deg);
+}
+
+.cycle-ring-track {
+  fill: rgba(255, 255, 255, 0.72);
+  stroke: rgba(236, 72, 153, 0.2);
+  stroke-width: 8;
+}
+
+.cycle-ring-fill {
+  fill: none;
+  stroke: #ec4899;
+  stroke-width: 8;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.5s ease;
+}
+
+.cycle-ring-center {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.cycle-ring-day-label {
+  font-size: 9px;
+  font-weight: 800;
+  color: #9d174d;
+  letter-spacing: 0.6px;
+}
+
+.cycle-ring-day-num {
+  font-size: 24px;
+  font-weight: 900;
+  color: #4a3d56;
+  line-height: 1.05;
+}
+
+.cycle-hero-cta-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cycle-start-btn {
+  background: linear-gradient(135deg, #f43f5e 0%, #ec4899 100%) !important;
+  box-shadow:
+    0 5px 14px rgba(236, 72, 153, 0.32),
+    inset 0 1px 2px rgba(255, 255, 255, 0.45) !important;
+}
+
+.cycle-phase-pill {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #9d174d;
+}
+
+.cycle-phase-pill.phase-menstruation { background: #ffe4e6; color: #be123c; }
+.cycle-phase-pill.phase-follicular { background: #ede9fe; color: #6d28d9; }
+.cycle-phase-pill.phase-ovulation { background: #d1fae5; color: #047857; }
+.cycle-phase-pill.phase-luteal { background: #fef3c7; color: #b45309; }
+
+.cycle-calendar-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.cycle-calendar-card,
+.cycle-daily-log-card {
+  padding: 24px 28px;
+  min-height: 600px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.cycle-daily-log-card {
+  max-height: 630px;
+  overflow: hidden;
+}
+
+.cycle-cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #8c7b9e;
+  margin-top: 8px;
+  margin-bottom: 10px;
+}
+
+.cycle-cal-weekdays .sunday {
+  color: #e11d48;
+}
+
+.cycle-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  padding: 2px;
+}
+
+.cycle-cal-cell {
+  min-height: 68px;
+  border-radius: 14px;
+  border: 1px solid rgba(178, 146, 227, 0.24);
+  background: #fbf9fd;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.85),
+    inset 0 -1.5px 2.5px rgba(126, 103, 156, 0.08);
+  transition: all 0.15s ease;
+}
+
+.cycle-cal-cell:hover {
+  transform: translateY(-1px);
+  border-color: #b292e3;
+}
+
+.cycle-cal-cell.muted {
+  opacity: 0.4;
+}
+
+.cycle-cal-cell.is-period-logged {
+  background: #fbcfe8;
+  border-color: #ec4899;
+}
+
+.cycle-cal-cell.is-period-predicted {
+  background: #fdf2f8;
+  border: 1.5px dashed #f472b6;
+}
+
+.cycle-cal-cell.is-fertile {
+  background: #d1fae5;
+  border-color: #34d399;
+}
+
+.cycle-cal-cell.is-ovulation {
+  background: linear-gradient(135deg, #a7f3d0 0%, #ddd6fe 100%);
+  border: 1.5px solid #7c3aed;
+}
+
+.cycle-cal-cell.is-follicular {
+  background: #f5f3ff;
+  border-color: rgba(167, 139, 250, 0.35);
+}
+
+.cycle-cal-cell.is-luteal {
+  background: #fffbeb;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.cycle-cal-cell.is-pms {
+  background: linear-gradient(145deg, #fef3c7 0%, #f3e8ff 100%);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+}
+
+.cycle-cal-cell.is-today {
+  box-shadow: inset 0 0 0 1.5px #a855f7;
+}
+
+.cycle-cal-cell.is-selected {
+  border-color: #6d28d9;
+  box-shadow:
+    inset 0 0 0 2px #6d28d9,
+    0 3px 8px rgba(109, 40, 217, 0.16);
+}
+
+.cycle-cal-num {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #4a3d56;
+}
+
+.cycle-cal-badges {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 14px;
+}
+
+.cycle-badge-icon {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.cycle-symptom-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #7c3aed;
+}
+
+.cycle-cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px dashed rgba(178, 146, 227, 0.3);
+  font-size: 11px;
+  font-weight: 600;
+  color: #726382;
+}
+
+.cycle-cal-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.c-leg {
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+  display: inline-block;
+}
+.c-leg.logged { background: #fbcfe8; border: 1px solid #ec4899; }
+.c-leg.predicted { background: #fdf2f8; border: 1.5px dashed #f472b6; }
+.c-leg.follicular { background: #f5f3ff; border: 1px solid #a78bfa; }
+.c-leg.fertile { background: #d1fae5; border: 1px solid #34d399; }
+.c-leg.ovulation { background: linear-gradient(135deg, #a7f3d0, #ddd6fe); border: 1px solid #7c3aed; }
+.c-leg.luteal { background: #fffbeb; border: 1px solid #fbbf24; }
+.c-leg.pms { background: linear-gradient(145deg, #fef3c7, #f3e8ff); border: 1px solid #a855f7; }
+.c-leg.dot { width: 7px; height: 7px; border-radius: 50%; background: #7c3aed; }
+
+.cycle-daily-log-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cycle-daily-log-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(178, 146, 227, 0.55) rgba(243, 237, 248, 0.7);
+}
+
+.cycle-daily-log-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.cycle-daily-log-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(178, 146, 227, 0.55);
+  border-radius: 9999px;
+}
+
+.cycle-daily-log-scroll::-webkit-scrollbar-track {
+  background-color: rgba(243, 237, 248, 0.7);
+  border-radius: 9999px;
+}
+
+.cycle-daily-log-footer {
+  flex-shrink: 0;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(178, 146, 227, 0.28);
+}
+
+.cycle-daily-log-card .clay-form-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: #4a3d56;
+  margin-bottom: 5px;
+}
+
+.cycle-period-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cycle-period-day-inline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cycle-period-day-inline .cycle-mini-label {
+  margin-bottom: 0;
+  font-size: 11px;
+  color: #9d174d;
+}
+
+.cycle-period-day-input {
+  width: 52px !important;
+  height: 30px !important;
+  text-align: center;
+  font-weight: 800;
+  font-size: 12px !important;
+  padding: 0 6px !important;
+  border-radius: 10px !important;
+}
+
+.cycle-period-day-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #be185d;
+  line-height: 1.25;
+}
+
+.cycle-ovul-confirm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6d28d9;
+  cursor: pointer;
+}
+
+.cycle-log-triple-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.cycle-log-triple-row .clay-form-group {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cycle-log-triple-row .clay-form-input,
+.cycle-log-triple-row .clay-custom-select-trigger,
+.cycle-log-triple-row .clay-custom-select-trigger.compact {
+  height: 42px;
+  min-height: 42px;
+  padding-top: 0;
+  padding-bottom: 0;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.cycle-log-triple-row .cycle-scale-row {
+  height: 42px;
+  align-items: stretch;
+}
+
+.cycle-log-triple-row .cycle-scale-btn {
+  height: 42px;
+}
+
+.cycle-log-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cycle-period-toggle-box {
+  background: #fdf2f8;
+  border: 1px solid rgba(244, 114, 182, 0.35);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cycle-period-toggle-box .todo-edit-done-toggle {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.cycle-flow-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cycle-mini-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5b4d69;
+  display: block;
+  margin-bottom: 6px;
+}
+
+.cycle-flow-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cycle-flow-pills .cycle-chip-btn {
+  padding: 4px 9px;
+  font-size: 10.5px;
+}
+
+.cycle-chips-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cycle-chip-btn {
+  background: #ffffff;
+  border: 1px solid rgba(178, 146, 227, 0.32);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #5b4d69;
+  cursor: pointer;
+  box-shadow:
+    0 2px 6px rgba(126, 103, 156, 0.08),
+    inset 0 1px 1.5px rgba(255, 255, 255, 0.92),
+    inset 0 -1.5px 2px rgba(126, 103, 156, 0.12);
+  transition: all 0.14s ease;
+}
+
+.cycle-chip-btn:hover {
+  border-color: #b292e3;
+  transform: translateY(-1px);
+}
+
+.cycle-chip-btn:active {
+  transform: translateY(1px);
+}
+
+.cycle-chip-btn.flow.active {
+  background: #f43f5e;
+  color: #ffffff;
+  border-color: #f43f5e;
+}
+
+.cycle-chip-btn.mood.active {
+  background: #8b5cf6;
+  color: #ffffff;
+  border-color: #8b5cf6;
+}
+
+.cycle-chip-btn.symptom.active {
+  background: #ec4899;
+  color: #ffffff;
+  border-color: #ec4899;
+}
+
+.cycle-scale-row {
+  display: flex;
+  gap: 5px;
+}
+
+.cycle-scale-btn {
+  flex: 1;
+  height: 32px;
+  border-radius: 10px;
+  border: 1px solid rgba(178, 146, 227, 0.3);
+  background: #fbf9fd;
+  font-size: 12px;
+  font-weight: 800;
+  color: #5b4d69;
+  cursor: pointer;
+}
+
+.cycle-scale-btn.active {
+  background: #ec4899;
+  color: #ffffff;
+  border-color: #ec4899;
+}
+
+.cycle-scale-btn.energy.active {
+  background: #10b981;
+  border-color: #10b981;
+}
+
+.cycle-analysis-grid,
+.cycle-settings-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  align-items: stretch;
+}
+
+.cycle-history-card,
+.cycle-settings-card,
+.cycle-guide-card {
+  padding: 24px 28px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.cycle-history-card {
+  min-height: 540px;
+}
+
+.cycle-analysis-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  height: 100%;
+}
+
+.cycle-analysis-grid > .clay-card-3d,
+.cycle-analysis-right-col .clay-card-3d {
+  padding: 24px 28px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.cycle-patterns-card {
+  flex: 1;
+}
+
+.cycle-settings-form-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cycle-settings-save-btn {
+  margin-top: auto;
+  width: 100%;
+  justify-content: center;
+}
+
+.cycle-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  max-height: 440px;
+  overflow-y: auto;
+  padding: 4px 6px 6px 2px;
+}
+
+.cycle-history-item {
+  background: #fbf9fd;
+  border: 1px solid rgba(244, 114, 182, 0.3);
+  border-left: 4px solid #ec4899;
+  border-radius: 16px;
+  padding: 14px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  box-shadow:
+    0 3px 8px rgba(126, 103, 156, 0.06),
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -2px 3px rgba(126, 103, 156, 0.1);
+}
+
+.cycle-history-dates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 800;
+  color: #4a3d56;
+}
+
+.cycle-history-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.cycle-ongoing-pill {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fce7f3;
+  color: #be185d;
+}
+
+.cycle-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cycle-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cycle-bar-date {
+  width: 56px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #726382;
+  flex-shrink: 0;
+}
+
+.cycle-bar-tracks {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cycle-bar-track-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #5b4d69;
+}
+
+.cycle-bar-fill {
+  height: 8px;
+  border-radius: 999px;
+  min-width: 14px;
+}
+
+.cycle-bar-fill.cycle {
+  background: linear-gradient(90deg, #a78bfa, #7c3aed);
+}
+
+.cycle-bar-fill.period {
+  background: linear-gradient(90deg, #f472b6, #ec4899);
+}
+
+.cycle-patterns-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cycle-mini-heading {
+  margin: 0 0 8px 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #4a3d56;
+}
+
+.cycle-pattern-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 165px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.cycle-pattern-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #5b4d69;
+  background: #fbf9fd;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+
+.cycle-muted-note {
+  margin: 0;
+  font-size: 11.5px;
+  color: #8c7b9e;
+}
+
+.cycle-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.8),
+    0 3px 8px rgba(74, 61, 86, 0.08);
+}
+
+.cycle-alert-pill.pms {
+  background: linear-gradient(145deg, #f3e8ff, #e9d5ff);
+  color: #6b21a8;
+  border: 1px solid rgba(168, 85, 247, 0.25);
+}
+
+.cycle-alert-pill.fertile {
+  background: linear-gradient(145deg, #e0f2fe, #bae6fd);
+  color: #0369a1;
+  border: 1px solid rgba(14, 165, 233, 0.25);
+}
+
+.cycle-alert-pill.upcoming {
+  background: linear-gradient(145deg, #ffe4e6, #fecdd3);
+  color: #be123c;
+  border: 1px solid rgba(244, 63, 94, 0.25);
+}
+
+.cycle-body-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.cycle-body-metric-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.22);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 255, 255, 0.9),
+    0 3px 8px rgba(74, 61, 86, 0.04);
+}
+
+.cycle-body-metric-tile.pain {
+  background: linear-gradient(145deg, #fff5f7, #ffeef2);
+  border-color: rgba(244, 63, 94, 0.18);
+}
+
+.cycle-body-metric-tile.energy {
+  background: linear-gradient(145deg, #fffbeb, #fef3c7);
+  border-color: rgba(245, 158, 11, 0.2);
+}
+
+.cycle-body-metric-tile.sleep {
+  background: linear-gradient(145deg, #f5f3ff, #ede9fe);
+  border-color: rgba(139, 92, 246, 0.2);
+}
+
+.cycle-body-metric-tile.water {
+  background: linear-gradient(145deg, #f0f9ff, #e0f2fe);
+  border-color: rgba(14, 165, 233, 0.2);
+}
+
+.cycle-metric-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #6b5a78;
+}
+
+.cycle-metric-value {
+  font-size: 16px;
+  font-weight: 900;
+  color: #3f314d;
+  line-height: 1.2;
+}
+
+.cycle-metric-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8c7b9e;
+  line-height: 1.25;
+}
+
+.cycle-insights-banner-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.cycle-insight-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.22);
+}
+
+.cycle-insight-chip.pms {
+  background: linear-gradient(145deg, #faf5ff, #f3e8ff);
+  border-color: rgba(168, 85, 247, 0.22);
+}
+
+.cycle-insight-chip-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7b698c;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+
+.cycle-insight-chip strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: #4a3d56;
+}
+
+.cycle-insight-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8c7b9e;
+  line-height: 1.3;
+}
+
+.cycle-insight-warning {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #be123c;
+  line-height: 1.3;
+}
+
+.cycle-phase-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  flex: 1;
+}
+
+.cycle-phase-guide-card {
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.25);
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cycle-phase-guide-card h4 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #4a3d56;
+}
+
+.cycle-phase-guide-card p {
+  margin: 0;
+  font-size: 11.5px;
+  color: #6b5a78;
+  line-height: 1.45;
+}
+
+.cycle-phase-guide-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cycle-current-tag {
+  font-size: 10px;
+  font-weight: 800;
+  color: #7c3aed;
+  background: #ede9fe;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.cycle-phase-tip-box {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 11px;
+  color: #5b4d69;
+  line-height: 1.4;
+}
+
+.cycle-alert-pill.confidence {
+  background: linear-gradient(145deg, #ecfdf5, #d1fae5);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+}
+
+.cycle-alert-pill.delay {
+  background: linear-gradient(145deg, #fef3c7, #fde68a);
+  color: #92400e;
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.cycle-hero-sub-signal {
+  font-weight: 600;
+  color: #9d174d;
+}
+
+.cycle-scale-btn.stress.active {
+  background: #f59e0b;
+  border-color: #f59e0b;
+  color: #ffffff;
+}
+
+.cycle-chip-btn.factor.active {
+  background: #0ea5e9;
+  border-color: #0ea5e9;
+  color: #ffffff;
+}
+
+.cycle-confidence-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(178, 146, 227, 0.22);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.cycle-confidence-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #10b981, #7c3aed);
+  transition: width 0.35s ease;
+}
+
+.cycle-calibration-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cycle-cal-param {
+  background: #fbf9fd;
+  border: 1px solid rgba(178, 146, 227, 0.24);
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cycle-cal-param-label {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #7b698c;
+  text-transform: uppercase;
+  letter-spacing: 0.25px;
+}
+
+.cycle-cal-param strong {
+  font-size: 13px;
+  font-weight: 900;
+  color: #3f314d;
+}
+
+.cycle-cal-param small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #8c7b9e;
+  line-height: 1.3;
+}
+
+@media (max-width: 1200px) {
+  .ibadah-sunnah-standalone-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1024px) {
+  .ibadah-split-grid,
+  .ibadah-hafalan-layout,
+  .cycle-calendar-workspace,
+  .cycle-analysis-grid,
+  .cycle-settings-guide-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cycle-body-metrics-grid,
+  .cycle-calibration-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cycle-insights-banner-row {
+    grid-template-columns: 1fr;
+  }
+
+  .ibadah-main-card,
+  .ibadah-cal-card,
+  .ibadah-hafalan-card,
+  .ibadah-setoran-card,
+  .cycle-calendar-card,
+  .cycle-history-card,
+  .cycle-settings-card,
+  .cycle-guide-card {
+    min-height: auto;
+    max-height: none;
+    height: auto;
+  }
+
+  .cycle-daily-log-card {
+    min-height: auto;
+    max-height: 680px;
+    height: auto;
+  }
+
+  .ibadah-prayers-list,
+  .ibadah-hafalan-list,
+  .ibadah-setoran-list {
+    max-height: 460px;
+  }
+}
+
+@media (max-width: 768px) {
+  .header-ibadah-actions .cloud-btn-text {
+    display: none;
+  }
+  .ibadah-sunnah-standalone-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .cycle-patterns-split,
+  .cycle-phase-cards-grid,
+  .cycle-calibration-grid,
+  .cycle-log-triple-row {
+    grid-template-columns: 1fr;
+  }
+  .cycle-cal-cell {
+    min-height: 48px;
   }
 }

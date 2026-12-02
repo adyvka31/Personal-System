@@ -148,6 +148,28 @@ export default function Sidebar({
           <span className="menu-text">Tugas & Catatan</span>
         </button>
 
+ <button
+          className={`sidebar-menu-item ${currentMenu === "finance" ? "active" : ""}`}
+          onClick={() => handleItemClick("finance")}
+        >
+          <span className="menu-icon">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
+              <line x1="1" y1="10" x2="23" y2="10" />
+            </svg>
+          </span>
+          <span className="menu-text">Keuangan & Kas</span>
+        </button>
+
         <button
           className={`sidebar-menu-item ${currentMenu === "akademik" ? "active" : ""}`}
           onClick={() => handleItemClick("akademik")}
@@ -171,8 +193,8 @@ export default function Sidebar({
         </button>
 
         <button
-          className={`sidebar-menu-item ${currentMenu === "finance" ? "active" : ""}`}
-          onClick={() => handleItemClick("finance")}
+          className={`sidebar-menu-item ${currentMenu === "ibadah" ? "active" : ""}`}
+          onClick={() => handleItemClick("ibadah")}
         >
           <span className="menu-icon">
             <svg
@@ -185,11 +207,31 @@ export default function Sidebar({
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
-              <line x1="1" y1="10" x2="23" y2="10" />
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
             </svg>
           </span>
-          <span className="menu-text">Keuangan & Kas</span>
+          <span className="menu-text">Ibadah & Hafalan</span>
+        </button>
+
+        <button
+          className={`sidebar-menu-item ${currentMenu === "cycle" ? "active" : ""}`}
+          onClick={() => handleItemClick("cycle")}
+        >
+          <span className="menu-icon">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+            </svg>
+          </span>
+          <span className="menu-text">Haid Tracker</span>
         </button>
       </div>
 
