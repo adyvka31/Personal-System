@@ -40,6 +40,7 @@ import {
 } from "../utils/cycleUtils";
 import {
   syncCyclePeriodForDate,
+  syncDailyLogsForPeriodChange,
   syncWorshipUzurForDate,
 } from "../utils/cycleSync";
 
@@ -47,6 +48,7 @@ const DAYS_SHORT = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
 
 const EMPTY_DAILY_LOG = {
   isPeriod: false,
+  isPeriodEnd: false,
   confirmedOvulation: false,
   flow: "medium",
   moods: [],
@@ -128,23 +130,59 @@ export default function PeriodTrackerPage() {
     [periods, cycleSettings, todayKey, dailyLogsMap],
   );
 
+  // Periode yang mencakup selectedDateKey atau baru saja berlangsung 1-3 hari sebelumnya
+  const selectedPeriodContext = useMemo(() => {
+    const periodsList = analytics.enrichedPeriods || [];
+    const matchingPeriod = periodsList.find((p) =>
+      isDateInRange(selectedDateKey, p.startDate, p.endDate),
+    );
+    const continuablePeriod = !matchingPeriod
+      ? [...periodsList]
+          .reverse()
+          .find(
+            (p) =>
+              p.startDate <= selectedDateKey &&
+              selectedDateKey > p.endDate &&
+              diffDaysBetweenKeys(p.startDate, selectedDateKey) + 1 <= 14 &&
+              p.isOngoing !== false &&
+              (p.isOngoing === true || diffDaysBetweenKeys(p.endDate, selectedDateKey) <= 10),
+          )
+      : null;
+
+    const activeRefPeriod = matchingPeriod || continuablePeriod;
+    const inferredPeriodDay = activeRefPeriod
+      ? Math.max(1, Math.min(14, diffDaysBetweenKeys(activeRefPeriod.startDate, selectedDateKey) + 1))
+      : 1;
+    const inferredIsPeriodEnd = Boolean(
+      matchingPeriod &&
+        matchingPeriod.isOngoing === false &&
+        matchingPeriod.endDate === selectedDateKey,
+    );
+
+    return {
+      matchingPeriod,
+      continuablePeriod,
+      inferredPeriodDay,
+      inferredIsPeriodEnd,
+    };
+  }, [analytics.enrichedPeriods, selectedDateKey]);
+
   // Derive logForm untuk tanggal terpilih dari draft atau data tersimpan
   const logForm = useMemo(() => {
     const draft = draftLogsByDate[selectedDateKey];
     if (draft) return draft;
     const existing = dailyLogsMap[selectedDateKey];
-    const matchingPeriod = (analytics.enrichedPeriods || []).find((p) =>
-      isDateInRange(selectedDateKey, p.startDate, p.endDate),
-    );
-    const isCoveredByPeriod = Boolean(matchingPeriod);
-    const inferredPeriodDay = matchingPeriod
-      ? diffDaysBetweenKeys(matchingPeriod.startDate, selectedDateKey) + 1
-      : 1;
+    const isCoveredByPeriod = Boolean(selectedPeriodContext.matchingPeriod);
     return {
       ...EMPTY_DAILY_LOG,
       ...(existing || {}),
-      isPeriod: existing?.isPeriod ?? isCoveredByPeriod,
-      periodDayNumber: existing?.periodDayNumber ?? inferredPeriodDay,
+      isPeriod: isCoveredByPeriod,
+      isPeriodEnd: isCoveredByPeriod
+        ? (existing?.isPeriodEnd ?? selectedPeriodContext.inferredIsPeriodEnd)
+        : false,
+      periodDayNumber: isCoveredByPeriod
+        ? selectedPeriodContext.inferredPeriodDay
+        : (existing?.periodDayNumber ?? selectedPeriodContext.inferredPeriodDay),
       moods: Array.isArray(existing?.moods) ? existing.moods : [],
       symptoms: Array.isArray(existing?.symptoms) ? existing.symptoms : [],
       cycleFactors: Array.isArray(existing?.cycleFactors) ? existing.cycleFactors : [],
@@ -152,23 +190,22 @@ export default function PeriodTrackerPage() {
       bbtTemp: existing?.bbtTemp ?? "",
       stressLevel: existing?.stressLevel ?? 2,
     };
-  }, [draftLogsByDate, selectedDateKey, dailyLogsMap, analytics.enrichedPeriods]);
+  }, [draftLogsByDate, selectedDateKey, dailyLogsMap, selectedPeriodContext]);
 
   const setLogForm = (updater) => {
     setDraftLogsByDate((prev) => {
       const existing = dailyLogsMap[selectedDateKey];
-      const matchingPeriod = (analytics.enrichedPeriods || []).find((p) =>
-        isDateInRange(selectedDateKey, p.startDate, p.endDate),
-      );
-      const isCoveredByPeriod = Boolean(matchingPeriod);
-      const inferredPeriodDay = matchingPeriod
-        ? diffDaysBetweenKeys(matchingPeriod.startDate, selectedDateKey) + 1
-        : 1;
+      const isCoveredByPeriod = Boolean(selectedPeriodContext.matchingPeriod);
       const base = prev[selectedDateKey] || {
         ...EMPTY_DAILY_LOG,
         ...(existing || {}),
-        isPeriod: existing?.isPeriod ?? isCoveredByPeriod,
-        periodDayNumber: existing?.periodDayNumber ?? inferredPeriodDay,
+        isPeriod: isCoveredByPeriod,
+        isPeriodEnd: isCoveredByPeriod
+          ? (existing?.isPeriodEnd ?? selectedPeriodContext.inferredIsPeriodEnd)
+          : false,
+        periodDayNumber: isCoveredByPeriod
+          ? selectedPeriodContext.inferredPeriodDay
+          : (existing?.periodDayNumber ?? selectedPeriodContext.inferredPeriodDay),
         moods: Array.isArray(existing?.moods) ? existing.moods : [],
         symptoms: Array.isArray(existing?.symptoms) ? existing.symptoms : [],
         cycleFactors: Array.isArray(existing?.cycleFactors) ? existing.cycleFactors : [],
@@ -239,13 +276,42 @@ export default function PeriodTrackerPage() {
     dateKey,
     shouldBePeriod,
     confirmedPeriodDay = 1,
+    isPeriodEnded = false,
   ) => {
     await syncCyclePeriodForDate(
       dateKey,
       shouldBePeriod,
       analytics.enrichedPeriods,
       confirmedPeriodDay,
+      isPeriodEnded,
     );
+  };
+
+  const handleMarkPeriodEndedFromLog = async (targetPeriod) => {
+    if (!targetPeriod) return;
+    try {
+      await updateDoc(doc(db, "cycle_periods", targetPeriod.id), {
+        isOngoing: false,
+        updatedAt: Date.now(),
+      });
+      await setDoc(
+        doc(db, "cycle_daily_logs", selectedDateKey),
+        {
+          isPeriod: false,
+          isPeriodEnd: false,
+          dateKey: selectedDateKey,
+          updatedAt: Date.now(),
+        },
+        { merge: true },
+      );
+      notifyEdit(
+        `Periode haid ditandai selesai pada ${formatIndoDate(targetPeriod.endDate)}.`,
+        "Haid Selesai Dicatat 🌸",
+      );
+    } catch (err) {
+      console.error("Gagal menandai haid selesai:", err);
+      notifyError("Gagal menandai periode haid selesai.");
+    }
   };
 
   // =========================================================================
@@ -288,6 +354,7 @@ export default function PeriodTrackerPage() {
         selectedDateKey,
         Boolean(logForm.isPeriod),
         logForm.periodDayNumber,
+        Boolean(logForm.isPeriod && logForm.isPeriodEnd),
       );
       await syncWorshipUzurForDate(selectedDateKey, Boolean(logForm.isPeriod));
       setDraftLogsByDate((prev) => {
@@ -371,11 +438,22 @@ export default function PeriodTrackerPage() {
     if (!confirmed) return;
 
     try {
+      const prevStart = analytics.activeLoggedPeriod.startDate;
+      const prevEnd = analytics.activeLoggedPeriod.endDate;
       await updateDoc(doc(db, "cycle_periods", analytics.activeLoggedPeriod.id), {
         endDate: todayKey,
         isOngoing: false,
         updatedAt: Date.now(),
       });
+      await syncDailyLogsForPeriodChange({
+        nextStart: prevStart,
+        nextEnd: todayKey,
+        isOngoing: false,
+        prevStart,
+        prevEnd,
+        existingLogsMap: dailyLogsMap,
+      });
+      setDraftLogsByDate({});
       notifyEdit("Tanggal selesai haid diperbarui ke hari ini.", "Periode Diperbarui 🌸");
     } catch (err) {
       console.error("Gagal memperbarui akhir haid:", err);
@@ -405,6 +483,7 @@ export default function PeriodTrackerPage() {
       if (!confirmed) return;
 
       try {
+        const oldPeriod = periods.find((p) => p.id === editingPeriodId);
         await updateDoc(doc(db, "cycle_periods", editingPeriodId), {
           startDate: periodStartInput,
           endDate: resolvedEnd,
@@ -412,6 +491,24 @@ export default function PeriodTrackerPage() {
           notes: periodNotesInput.trim(),
           updatedAt: Date.now(),
         });
+        await syncDailyLogsForPeriodChange({
+          nextStart: periodStartInput,
+          nextEnd: resolvedEnd,
+          isOngoing: Boolean(periodIsOngoing),
+          prevStart: oldPeriod?.startDate || null,
+          prevEnd: oldPeriod?.endDate || null,
+          existingLogsMap: dailyLogsMap,
+        });
+        if (
+          isDateInRange(todayKey, periodStartInput, resolvedEnd) ||
+          (oldPeriod && isDateInRange(todayKey, oldPeriod.startDate, oldPeriod.endDate))
+        ) {
+          await syncWorshipUzurForDate(
+            todayKey,
+            isDateInRange(todayKey, periodStartInput, resolvedEnd),
+          );
+        }
+        setDraftLogsByDate({});
         notifyEdit("Data periode haid berhasil diperbarui!", "Periode Diperbarui ✏️");
         setIsPeriodModalOpen(false);
         setEditingPeriodId(null);
@@ -441,6 +538,16 @@ export default function PeriodTrackerPage() {
         createdAt: Date.now(),
         updatedAt: Date.now(),
       });
+      await syncDailyLogsForPeriodChange({
+        nextStart: periodStartInput,
+        nextEnd: resolvedEnd,
+        isOngoing: Boolean(periodIsOngoing),
+        existingLogsMap: dailyLogsMap,
+      });
+      if (isDateInRange(todayKey, periodStartInput, resolvedEnd)) {
+        await syncWorshipUzurForDate(todayKey, true);
+      }
+      setDraftLogsByDate({});
       notifySuccess("Periode haid tercatat! Prediksi siklus otomatis diperbarui.", "Periode Tersimpan 🩸");
       setIsPeriodModalOpen(false);
     } catch (err) {
@@ -459,6 +566,15 @@ export default function PeriodTrackerPage() {
     if (!confirmed) return;
     try {
       await deleteDoc(doc(db, "cycle_periods", p.id));
+      await syncDailyLogsForPeriodChange({
+        prevStart: p.startDate,
+        prevEnd: p.endDate,
+        existingLogsMap: dailyLogsMap,
+      });
+      if (isDateInRange(todayKey, p.startDate, p.endDate)) {
+        await syncWorshipUzurForDate(todayKey, false);
+      }
+      setDraftLogsByDate({});
       notifyDelete("Riwayat periode haid telah dihapus.", "Periode Dihapus 🗑️");
     } catch (err) {
       console.error("Gagal menghapus periode:", err);
@@ -946,13 +1062,20 @@ export default function PeriodTrackerPage() {
                     type="checkbox"
                     className="clay-checkbox"
                     checked={Boolean(logForm.isPeriod)}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const checked = e.target.checked;
                       setLogForm((prev) => ({
                         ...prev,
-                        isPeriod: e.target.checked,
-                        confirmedOvulation: e.target.checked ? false : prev.confirmedOvulation,
-                      }))
-                    }
+                        isPeriod: checked,
+                        isPeriodEnd: checked ? prev.isPeriodEnd : false,
+                        periodDayNumber: checked
+                          ? prev.periodDayNumber > 1
+                            ? prev.periodDayNumber
+                            : selectedPeriodContext.inferredPeriodDay
+                          : prev.periodDayNumber,
+                        confirmedOvulation: checked ? false : prev.confirmedOvulation,
+                      }));
+                    }}
                   />
                   <span>🩸 Sedang haid</span>
                 </label>
@@ -1005,25 +1128,67 @@ export default function PeriodTrackerPage() {
                 )}
               </div>
 
-              {logForm.isPeriod && (
-                <div className="cycle-flow-selector">
-                  <div className="cycle-flow-pills">
-                    {FLOW_LEVELS.map((f) => (
-                      <button
-                        key={f.value}
-                        type="button"
-                        className={`cycle-chip-btn flow ${
-                          logForm.flow === f.value ? "active" : ""
-                        }`}
-                        onClick={() =>
-                          setLogForm((prev) => ({ ...prev, flow: f.value }))
-                        }
-                      >
-                        {"💧".repeat(Math.min(3, f.drops))} {f.label}
-                      </button>
-                    ))}
+              {logForm.isPeriod ? (
+                <>
+                  <div className="cycle-flow-selector">
+                    <div className="cycle-flow-pills">
+                      {FLOW_LEVELS.map((f) => (
+                        <button
+                          key={f.value}
+                          type="button"
+                          className={`cycle-chip-btn flow ${
+                            logForm.flow === f.value ? "active" : ""
+                          }`}
+                          onClick={() =>
+                            setLogForm((prev) => ({ ...prev, flow: f.value }))
+                          }
+                        >
+                          {"💧".repeat(Math.min(3, f.drops))} {f.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
+
+                  <div className="cycle-period-end-row">
+                    <label className="todo-edit-done-toggle" style={{ margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        className="clay-checkbox"
+                        checked={Boolean(logForm.isPeriodEnd)}
+                        onChange={(e) =>
+                          setLogForm((prev) => ({
+                            ...prev,
+                            isPeriodEnd: e.target.checked,
+                          }))
+                        }
+                      />
+                      <span>✓ Haid sudah selesai di tanggal ini (hari terakhir)</span>
+                    </label>
+                  </div>
+                </>
+              ) : (
+                selectedPeriodContext.continuablePeriod &&
+                selectedPeriodContext.continuablePeriod.isOngoing !== false && (
+                  <div className="cycle-period-end-banner">
+                    <span>
+                      Haid terakhir tercatat s.d.{" "}
+                      <strong>
+                        {formatIndoDate(selectedPeriodContext.continuablePeriod.endDate)}
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="cycle-period-end-btn"
+                      onClick={() =>
+                        handleMarkPeriodEndedFromLog(
+                          selectedPeriodContext.continuablePeriod,
+                        )
+                      }
+                    >
+                      ✓ Tandai Haid Selesai
+                    </button>
+                  </div>
+                )
               )}
             </div>
 

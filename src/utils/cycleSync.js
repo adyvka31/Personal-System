@@ -7,7 +7,7 @@ import {
   deleteDoc,
   doc,
 } from "firebase/firestore";
-import { addDaysToDateKey, isDateInRange } from "./cycleUtils";
+import { addDaysToDateKey, diffDaysBetweenKeys, isDateInRange } from "./cycleUtils";
 import { getTodayDateKey } from "./dateUtils";
 
 /**
@@ -18,6 +18,7 @@ export async function syncCyclePeriodForDate(
   shouldBePeriod,
   periodsList = [],
   confirmedPeriodDay = 1,
+  isPeriodEnded = false,
 ) {
   const matching = (periodsList || []).find((p) =>
     isDateInRange(dateKey, p.startDate, p.endDate),
@@ -31,9 +32,17 @@ export async function syncCyclePeriodForDate(
 
   if (shouldBePeriod) {
     if (matching) {
+      const updates = {};
       if (targetStartDate < matching.startDate) {
+        updates.startDate = targetStartDate;
+      }
+      if (isPeriodEnded) {
+        updates.endDate = dateKey;
+        updates.isOngoing = false;
+      }
+      if (Object.keys(updates).length > 0) {
         await updateDoc(doc(db, "cycle_periods", matching.id), {
-          startDate: targetStartDate,
+          ...updates,
           updatedAt: Date.now(),
         });
       }
@@ -43,32 +52,44 @@ export async function syncCyclePeriodForDate(
     const prevDayKey = addDaysToDateKey(dateKey, -1);
     const nextDayKey = addDaysToDateKey(dateKey, 1);
 
-    const leftNeighbor = (periodsList || []).find((p) => p.endDate === prevDayKey);
+    const leftNeighbor = (periodsList || []).find(
+      (p) =>
+        p.endDate === prevDayKey ||
+        (dateKey > p.endDate &&
+          p.isOngoing !== false &&
+          (p.startDate === targetStartDate || targetStartDate <= p.endDate) &&
+          diffDaysBetweenKeys(p.startDate, dateKey) + 1 <= 14),
+    );
     const rightNeighbor = (periodsList || []).find((p) => p.startDate === nextDayKey);
 
     if (leftNeighbor && rightNeighbor && leftNeighbor.id !== rightNeighbor.id) {
       await updateDoc(doc(db, "cycle_periods", leftNeighbor.id), {
-        endDate: rightNeighbor.endDate,
-        isOngoing: Boolean(rightNeighbor.isOngoing),
+        endDate: isPeriodEnded ? dateKey : rightNeighbor.endDate,
+        isOngoing: isPeriodEnded ? false : Boolean(rightNeighbor.isOngoing),
         updatedAt: Date.now(),
       });
       await deleteDoc(doc(db, "cycle_periods", rightNeighbor.id));
     } else if (leftNeighbor) {
       await updateDoc(doc(db, "cycle_periods", leftNeighbor.id), {
         endDate: dateKey,
-        isOngoing: isRecentDate ? (leftNeighbor.isOngoing ?? true) : false,
+        isOngoing: isPeriodEnded
+          ? false
+          : isRecentDate
+            ? (leftNeighbor.isOngoing ?? true)
+            : false,
         updatedAt: Date.now(),
       });
     } else if (rightNeighbor) {
       await updateDoc(doc(db, "cycle_periods", rightNeighbor.id), {
         startDate: targetStartDate < rightNeighbor.startDate ? targetStartDate : dateKey,
+        ...(isPeriodEnded ? { isOngoing: false } : {}),
         updatedAt: Date.now(),
       });
     } else {
       await addDoc(collection(db, "cycle_periods"), {
         startDate: targetStartDate,
         endDate: dateKey,
-        isOngoing: isRecentDate,
+        isOngoing: isPeriodEnded ? false : isRecentDate,
         notes: "",
         createdAt: Date.now(),
         updatedAt: Date.now(),
@@ -80,9 +101,11 @@ export async function syncCyclePeriodForDate(
   // Jika dimatikan: hapus/potong tanggal dari periode yang mengandungnya,
   // atau tandai periode sebelumnya selesai jika user mengonfirmasi berhenti haid.
   if (!matching) {
-    const prevDayKey = addDaysToDateKey(dateKey, -1);
     const leftOngoing = (periodsList || []).find(
-      (p) => p.endDate === prevDayKey && p.isOngoing === true,
+      (p) =>
+        p.endDate < dateKey &&
+        diffDaysBetweenKeys(p.startDate, dateKey) + 1 <= 14 &&
+        p.isOngoing === true,
     );
     if (leftOngoing) {
       await updateDoc(doc(db, "cycle_periods", leftOngoing.id), {
@@ -117,6 +140,70 @@ export async function syncCyclePeriodForDate(
       createdAt: Date.now(),
       updatedAt: Date.now(),
     });
+  }
+}
+
+/**
+ * Sinkronisasi status isPeriod di 'cycle_daily_logs' saat periode ditambah, diubah, diselesaikan, atau dihapus.
+ */
+export async function syncDailyLogsForPeriodChange({
+  nextStart = null,
+  nextEnd = null,
+  isOngoing = false,
+  prevStart = null,
+  prevEnd = null,
+  existingLogsMap = {},
+}) {
+  const tasks = [];
+  const now = Date.now();
+
+  // 1. Bersihkan tanggal lama yang tidak lagi masuk rentang baru (hanya jika log-nya ada)
+  if (prevStart && prevEnd && prevEnd >= prevStart) {
+    const spanDays = Math.min(31, diffDaysBetweenKeys(prevStart, prevEnd) + 1);
+    for (let i = 0; i < spanDays; i += 1) {
+      const dKey = addDaysToDateKey(prevStart, i);
+      const stillInNext =
+        nextStart && nextEnd && isDateInRange(dKey, nextStart, nextEnd);
+      if (!stillInNext && existingLogsMap[dKey]) {
+        tasks.push(
+          setDoc(
+            doc(db, "cycle_daily_logs", dKey),
+            {
+              dateKey: dKey,
+              isPeriod: false,
+              isPeriodEnd: false,
+              updatedAt: now,
+            },
+            { merge: true },
+          ),
+        );
+      }
+    }
+  }
+
+  // 2. Tandai seluruh tanggal pada rentang baru sebagai haid (isPeriod: true)
+  if (nextStart && nextEnd && nextEnd >= nextStart) {
+    const spanDays = Math.min(31, diffDaysBetweenKeys(nextStart, nextEnd) + 1);
+    for (let i = 0; i < spanDays; i += 1) {
+      const dKey = addDaysToDateKey(nextStart, i);
+      tasks.push(
+        setDoc(
+          doc(db, "cycle_daily_logs", dKey),
+          {
+            dateKey: dKey,
+            isPeriod: true,
+            periodDayNumber: i + 1,
+            isPeriodEnd: !isOngoing && dKey === nextEnd,
+            updatedAt: now,
+          },
+          { merge: true },
+        ),
+      );
+    }
+  }
+
+  if (tasks.length > 0) {
+    await Promise.all(tasks);
   }
 }
 
