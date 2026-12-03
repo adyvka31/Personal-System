@@ -1246,6 +1246,49 @@ body {
   gap: 20px;
 }
 
+.dashboard-half-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard-tab-switch-group {
+  width: fit-content;
+  margin: 0;
+}
+
+.dashboard-prayer-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.dashboard-prayer-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #726382;
+  border: 1px solid rgba(178, 146, 227, 0.28);
+}
+
+.dashboard-prayer-pill.done {
+  background: #d1fae5;
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.dashboard-sub-hint {
+  display: block;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #726382;
+  margin-top: 2px;
+}
+
 .clay-card-3d {
   background-color: #ffffff;
   border-radius: 24px;
@@ -1276,7 +1319,10 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 18px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(178, 146, 227, 0.2);
 }
 
 .clay-card-title {
@@ -1818,6 +1864,25 @@ body {
     0 6px 16px rgba(236, 72, 153, 0.15),
     inset 0 1px 2px rgba(255, 255, 255, 0.7),
     inset 0 -2px 3px rgba(190, 24, 93, 0.25);
+}
+
+.fin-box-item.purple {
+  background-color: #e3ccff;
+  box-shadow:
+    0 4px 12px rgba(126, 103, 156, 0.12),
+    inset 0 1px 2px rgba(255, 255, 255, 0.75),
+    inset 0 -2px 3px rgba(105, 75, 145, 0.2);
+}
+
+.fin-box-item.purple:hover {
+  box-shadow:
+    0 6px 16px rgba(126, 103, 156, 0.18),
+    inset 0 1px 2px rgba(255, 255, 255, 0.85),
+    inset 0 -2px 3px rgba(105, 75, 145, 0.25);
+}
+
+.fin-box-item.purple .fin-amount {
+  color: #6d28d9;
 }
 
 .fin-label {
@@ -14641,7 +14706,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .cycle-daily-log-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
 }
 
 .cycle-daily-log-scroll {
@@ -14649,7 +14714,7 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-right: 6px;
+  padding: 14px 6px 14px 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -14673,8 +14738,10 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 
 .cycle-daily-log-footer {
   flex-shrink: 0;
-  padding-top: 12px;
-  border-top: 1px dashed rgba(178, 146, 227, 0.28);
+  margin: 0 -28px -24px -28px;
+  padding: 14px 28px 20px 28px;
+  background: #ffffff;
+  border-top: 1px solid rgba(178, 146, 227, 0.22);
 }
 
 .cycle-daily-log-card .clay-form-label {
@@ -14768,9 +14835,22 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
 .cycle-log-header {
   flex-shrink: 0;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: -24px -28px 0 -28px;
+  padding: 18px 28px 14px 28px;
+  background: #ffffff;
+  border-bottom: 1px solid rgba(178, 146, 227, 0.22);
+}
+
+.cycle-log-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 .cycle-period-toggle-box {

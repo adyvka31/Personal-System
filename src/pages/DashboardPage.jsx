@@ -1,7 +1,24 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { db } from "../firebase";
 import { collection, onSnapshot, doc, updateDoc } from "firebase/firestore";
-import { formatIndoDate } from "../utils/dateFormatter";
+import {
+  formatIndoDate,
+  formatIndoDateCompact,
+  formatIndoDateRangeCompact,
+} from "../utils/dateFormatter";
+import { getTodayDateKey } from "../utils/dateUtils";
+import {
+  PRAYER_LIST,
+  DEFAULT_TIMINGS,
+  getPrayerSettings,
+  getCachedCityTimings,
+  getNextPrayerInfo,
+} from "../utils/prayerUtils";
+import {
+  PHASE_INFO,
+  getCycleSettings,
+  computeCycleAnalytics,
+} from "../utils/cycleUtils";
 import { askConfirm } from "../utils/confirmDialog";
 import { notifyEdit } from "../utils/notification";
 import { igniteStreakActivity } from "../utils/streakSystem";
@@ -50,6 +67,10 @@ export default function DashboardPage({
   const [schedulesList, setSchedulesList] = useState([]);
   const [activeDocInfo, setActiveDocInfo] = useState(null);
   const [tryoutsList, setTryoutsList] = useState([]);
+  const [todayPrayerLog, setTodayPrayerLog] = useState(null);
+  const [hafalanItems, setHafalanItems] = useState([]);
+  const [cyclePeriods, setCyclePeriods] = useState([]);
+  const [cycleDailyLogsMap, setCycleDailyLogsMap] = useState({});
   const [celebrationCount, setCelebrationCount] = useState(0);
 
   // State Tab Riwayat (Dokumen LabWrite vs Try Out)
@@ -149,6 +170,49 @@ export default function DashboardPage({
     return () => unsub();
   }, []);
 
+  // 8. SINKRONISASI RINGKASAN IBADAH, HAFALAN & PELACAK SIKLUS
+  const todayKey = getTodayDateKey();
+  useEffect(() => {
+    const unsubPrayer = onSnapshot(
+      doc(db, "prayer_logs", todayKey),
+      (snap) => {
+        setTodayPrayerLog(snap.exists() ? snap.data() : null);
+      },
+      () => {},
+    );
+    const unsubHafalan = onSnapshot(
+      collection(db, "hafalan_items"),
+      (snap) => {
+        setHafalanItems(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {},
+    );
+    const unsubCyclePeriods = onSnapshot(
+      collection(db, "cycle_periods"),
+      (snap) => {
+        setCyclePeriods(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {},
+    );
+    const unsubCycleDaily = onSnapshot(
+      collection(db, "cycle_daily_logs"),
+      (snap) => {
+        const map = {};
+        snap.docs.forEach((d) => {
+          map[d.id] = { id: d.id, ...d.data() };
+        });
+        setCycleDailyLogsMap(map);
+      },
+      () => {},
+    );
+    return () => {
+      unsubPrayer();
+      unsubHafalan();
+      unsubCyclePeriods();
+      unsubCycleDaily();
+    };
+  }, [todayKey]);
+
   // Toggle To-Do Langsung Sinkron ke Firestore + Nyalakan Streak
   const toggleTodo = async (id, currentDone) => {
     const nextDone = !currentDone;
@@ -240,6 +304,40 @@ export default function DashboardPage({
 
   // Kalkulasi To-Do Selesai
   const completedTasksCount = dashboardTodos.filter((t) => t.done).length;
+
+  // Ringkasan Ibadah & Hafalan
+  const prayerSummary = useMemo(() => {
+    const settings = getPrayerSettings();
+    const activeTimings = settings.useAutoSchedule
+      ? getCachedCityTimings(settings.city, todayKey) || settings.customTimings || DEFAULT_TIMINGS
+      : settings.customTimings || DEFAULT_TIMINGS;
+    const nextInfo = getNextPrayerInfo(activeTimings, new Date());
+    const prayersObj = todayPrayerLog?.prayers || {};
+    const doneCount = PRAYER_LIST.filter((p) => Boolean(prayersObj[p.key]?.done)).length;
+    const mutqinCount = hafalanItems.filter((h) => h.status === "mutqin").length;
+    const todayMurojaahCount = hafalanItems.filter(
+      (h) => h.lastReviewedDate === todayKey,
+    ).length;
+    return {
+      nextPrayer: nextInfo.nextPrayer,
+      doneCount,
+      prayersObj,
+      totalHafalan: hafalanItems.length,
+      mutqinCount,
+      todayMurojaahCount,
+    };
+  }, [todayPrayerLog, hafalanItems, todayKey]);
+
+  // Ringkasan Pelacak Haid & Siklus
+  const cycleSummary = useMemo(() => {
+    const analytics = computeCycleAnalytics(
+      cyclePeriods,
+      getCycleSettings(),
+      cycleDailyLogsMap,
+    );
+    const phaseInfo = PHASE_INFO[analytics.currentPhaseKey] || PHASE_INFO.follicular;
+    return { analytics, phaseInfo };
+  }, [cyclePeriods, cycleDailyLogsMap]);
 
   // Logika Kalender Mini
   const viewYear = currentViewDate.getFullYear();
@@ -583,20 +681,17 @@ export default function DashboardPage({
           {/* SECTION 4: RIWAYAT TRY OUT & DOKUMEN LAPORAN */}
           <div className="clay-card-3d bottom-aligned-card">
             <div className="clay-card-header">
-              <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <div className="pomodoro-mode-switch-group dashboard-tab-switch-group">
                 <button
                   type="button"
-                  className={`clay-link-action ${recentTab === "tryout" ? "active-link" : ""}`}
-                  style={{ fontWeight: recentTab === "tryout" ? "800" : "500" }}
+                  className={`pomodoro-mode-btn ${recentTab === "tryout" ? "active" : ""}`}
                   onClick={() => setRecentTab("tryout")}
                 >
                   🎯 Riwayat Try Out ({tryoutsList.length})
                 </button>
-                <span>•</span>
                 <button
                   type="button"
-                  className={`clay-link-action ${recentTab === "doc" ? "active-link" : ""}`}
-                  style={{ fontWeight: recentTab === "doc" ? "800" : "500" }}
+                  className={`pomodoro-mode-btn ${recentTab === "doc" ? "active" : ""}`}
                   onClick={() => setRecentTab("doc")}
                 >
                   📑 Dokumen Laporan
@@ -629,7 +724,7 @@ export default function DashboardPage({
                   ))
                 ) : (
                   <p className="empty-state-text">
-                    Belum ada riwayat Try Out. Rekam skor di tab Keuangan!
+                    Belum ada riwayat Try Out. Rekam skor di menu Akademik!
                   </p>
                 )
               ) : activeDocInfo ? (
@@ -650,6 +745,153 @@ export default function DashboardPage({
                   Belum ada dokumen laporan yang dibuat di LabWrite.
                 </p>
               )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* =========================================================================
+          2B. RINGKASAN IBADAH & PELACAK SIKLUS (2 KOLOM SEJAJAR)
+          ========================================================================= */}
+      <div className="dashboard-columns-layout">
+        {/* KIRI: RINGKASAN IBADAH & HAFALAN */}
+        <div className="clay-card-3d dashboard-half-card">
+          <div className="clay-card-header">
+            <div>
+              <h3 className="clay-card-title">Ringkasan Ibadah & Hafalan</h3>
+            </div>
+            <button
+              type="button"
+              className="clay-link-action"
+              onClick={() => onNavigate("ibadah")}
+            >
+              Buka Ibadah
+            </button>
+          </div>
+
+          <div className="main-wallet-dashboard-widget">
+            <div className="main-wallet-header">
+              <span className="main-wallet-icon">🕌</span>
+              <div className="main-wallet-meta">
+                <span className="main-wallet-title">Sholat Wajib Hari Ini</span>
+                <span className="main-wallet-amount">
+                  {cycleSummary.analytics.isOnPeriodToday
+                    ? "Mode Udzur / Haid"
+                    : `${prayerSummary.doneCount} / 5 Selesai`}
+                </span>
+              </div>
+              <span className="main-wallet-badge wallet-positive">
+                {prayerSummary.nextPrayer.icon} {prayerSummary.nextPrayer.label} •{" "}
+                {prayerSummary.nextPrayer.time}
+              </span>
+            </div>
+            <div className="dashboard-prayer-pills-row">
+              {PRAYER_LIST.map((p) => {
+                const isDone = Boolean(prayerSummary.prayersObj[p.key]?.done);
+                return (
+                  <span
+                    key={p.key}
+                    className={`dashboard-prayer-pill ${isDone ? "done" : ""}`}
+                  >
+                    {isDone ? "✓" : "•"} {p.label}
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="finance-summary-box">
+            <div className="fin-box-item income">
+              <span className="fin-label">Daftar Hafalan</span>
+              <span className="fin-amount">
+                {prayerSummary.totalHafalan} Surah ({prayerSummary.mutqinCount} Mutqin)
+              </span>
+            </div>
+            <div className="fin-box-item purple">
+              <span className="fin-label">Murojaah Hari Ini</span>
+              <span className="fin-amount">{prayerSummary.todayMurojaahCount}x</span>
+            </div>
+          </div>
+        </div>
+
+        {/* KANAN: RINGKASAN SIKLUS & KESEHATAN */}
+        <div className="clay-card-3d dashboard-half-card">
+          <div className="clay-card-header">
+            <div>
+              <h3 className="clay-card-title">Ringkasan Siklus & Kesehatan</h3>
+            </div>
+            <button
+              type="button"
+              className="clay-link-action"
+              onClick={() => onNavigate("cycle")}
+            >
+              Buka Siklus
+            </button>
+          </div>
+
+          <div className="main-wallet-dashboard-widget">
+            <div className="main-wallet-header">
+              <span className="main-wallet-icon">
+                {cycleSummary.analytics.isOnPeriodToday ? "🩸" : "🌸"}
+              </span>
+              <div className="main-wallet-meta">
+                <span className="main-wallet-title">Status Siklus Saat Ini</span>
+                <span className="main-wallet-amount">
+                  {cycleSummary.analytics.cycleDay
+                    ? `Hari ke-${cycleSummary.analytics.cycleDay}`
+                    : "Belum Ada Data"}
+                </span>
+              </div>
+              <span
+                className={`cycle-phase-pill ${cycleSummary.phaseInfo.colorClass}`}
+              >
+                {cycleSummary.phaseInfo.badge}
+              </span>
+            </div>
+            <p className="main-wallet-note">
+              💡 Rata-rata siklus{" "}
+              <strong>{cycleSummary.analytics.avgCycleLength} hari</strong> • Durasi haid{" "}
+              <strong>{cycleSummary.analytics.avgPeriodLength} hari</strong> (
+              {cycleSummary.analytics.regularity})
+            </p>
+          </div>
+
+          <div className="finance-summary-box">
+            <div className="fin-box-item expense">
+              <span className="fin-label">Prediksi Haid Berikut</span>
+              <span className="fin-amount">
+                {cycleSummary.analytics.nextPeriodStart
+                  ? formatIndoDateCompact(cycleSummary.analytics.nextPeriodStart)
+                  : "Belum Ada"}
+              </span>
+              {cycleSummary.analytics.nextPeriodEarliest &&
+                cycleSummary.analytics.nextPeriodLatest && (
+                  <span className="dashboard-sub-hint">
+                    Rentang:{" "}
+                    {formatIndoDateRangeCompact(
+                      cycleSummary.analytics.nextPeriodEarliest,
+                      cycleSummary.analytics.nextPeriodLatest,
+                    )}
+                  </span>
+                )}
+            </div>
+            <div className="fin-box-item income">
+              <span className="fin-label">Perkiraan Ovulasi</span>
+              <span className="fin-amount">
+                {cycleSummary.analytics.ovulationDate
+                  ? formatIndoDateCompact(cycleSummary.analytics.ovulationDate)
+                  : "Menunggu Data"}
+              </span>
+              {cycleSummary.analytics.fertileStart &&
+                cycleSummary.analytics.fertileEnd && (
+                  <span className="dashboard-sub-hint">
+                    Subur:{" "}
+                    {formatIndoDateRangeCompact(
+                      cycleSummary.analytics.fertileStart,
+                      cycleSummary.analytics.fertileEnd,
+                    )}
+                  </span>
+                )}
             </div>
           </div>
         </div>

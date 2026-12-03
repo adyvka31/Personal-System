@@ -1042,10 +1042,11 @@ export default function PeriodTrackerPage() {
                 <h3 className="clay-card-title" style={{ fontSize: "17px" }}>
                   Log Harian: {formatIndoDate(selectedDateKey)}
                 </h3>
+              </div>
+              <div className="cycle-log-header-right">
                 {selectedDateStatus.phaseKey && PHASE_INFO[selectedDateStatus.phaseKey] && (
                   <span
                     className={`cycle-phase-pill ${PHASE_INFO[selectedDateStatus.phaseKey].colorClass}`}
-                    style={{ marginTop: "4px", display: "inline-block" }}
                   >
                     {PHASE_INFO[selectedDateStatus.phaseKey].badge}
                     {selectedDateStatus.isPms ? " • Jendela PMS" : ""}
@@ -1054,17 +1055,17 @@ export default function PeriodTrackerPage() {
                       : ""}
                   </span>
                 )}
+                {dailyLogsMap[selectedDateKey] && (
+                  <button
+                    type="button"
+                    className="hub-btn-icon-danger"
+                    onClick={handleClearDailyLog}
+                    title="Hapus log tanggal ini"
+                  >
+                    🗑️
+                  </button>
+                )}
               </div>
-              {dailyLogsMap[selectedDateKey] && (
-                <button
-                  type="button"
-                  className="hub-btn-icon-danger"
-                  onClick={handleClearDailyLog}
-                  title="Hapus log tanggal ini"
-                >
-                  🗑️
-                </button>
-              )}
             </div>
 
             <div className="cycle-daily-log-scroll">
