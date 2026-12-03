@@ -186,6 +186,11 @@ export default function TodoCalendarView({
 
   const selectedDayTasks = todosByDate[selectedDateKey] || [];
   const currentHour = new Date().getHours();
+  const weekOfMonth = useMemo(() => {
+    const firstDayOffset =
+      (new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1).getDay() + 6) % 7;
+    return Math.ceil((selectedDate.getDate() + firstDayOffset) / 7);
+  }, [selectedDate]);
 
   // Queue Samping (Aktif vs Selesai)
   const sideQueueTasks = useMemo(() => {
@@ -363,7 +368,7 @@ export default function TodoCalendarView({
                   onClick={handleGoToday}
                   title="Kembali ke Hari Ini"
                 >
-                  Hari Ini
+                  {calSubMode === "week" ? `Minggu ke-${weekOfMonth}` : "Hari Ini"}
                 </button>
                 <button
                   type="button"

@@ -907,8 +907,9 @@ export default function PeriodTrackerPage() {
                       setCalMonthDate(new Date(now.getFullYear(), now.getMonth(), 1));
                       setSelectedDateKey(todayKey);
                     }}
+                    title="Klik untuk kembali ke bulan & tanggal hari ini"
                   >
-                    Hari Ini
+                    {calMonthDate.toLocaleDateString("id-ID", { month: "long" })}
                   </button>
                   <button
                     type="button"
@@ -923,10 +924,7 @@ export default function PeriodTrackerPage() {
                   </button>
                 </div>
                 <h3 className="todo-cal-period-title">
-                  {calMonthDate.toLocaleDateString("id-ID", {
-                    month: "long",
-                    year: "numeric",
-                  })}
+                  {formatIndoDate(selectedDateKey)}
                 </h3>
               </div>
             </div>
@@ -1038,9 +1036,12 @@ export default function PeriodTrackerPage() {
           {/* KANAN: PANEL LOG HARIAN TANGGAL TERPILIH */}
           <form className="clay-card-3d cycle-daily-log-card" onSubmit={handleSaveDailyLog}>
             <div className="cycle-log-header">
-              <div>
-                <h3 className="clay-card-title" style={{ fontSize: "17px" }}>
-                  Log Harian: {formatIndoDate(selectedDateKey)}
+              <div className="cycle-log-title-col">
+                <h3 className="clay-card-title cycle-log-title">
+                  Log Harian:{" "}
+                  <span className="cycle-log-date-text">
+                    {formatIndoDate(selectedDateKey)}
+                  </span>
                 </h3>
               </div>
               <div className="cycle-log-header-right">
@@ -1122,25 +1123,7 @@ export default function PeriodTrackerPage() {
                         : "Awal siklus"}
                     </span>
                   </div>
-                ) : (
-                  <label
-                    className="cycle-ovul-confirm-toggle"
-                    title="Centang jika hasil tes/tanda tubuh menunjukkan hari ini adalah hari ovulasi sebenarnya"
-                  >
-                    <input
-                      type="checkbox"
-                      className="clay-checkbox"
-                      checked={Boolean(logForm.confirmedOvulation)}
-                      onChange={(e) =>
-                        setLogForm((prev) => ({
-                          ...prev,
-                          confirmedOvulation: e.target.checked,
-                        }))
-                      }
-                    />
-                    <span>🌟 Konfirmasi Ovulasi</span>
-                  </label>
-                )}
+                ) : null}
               </div>
 
               {logForm.isPeriod ? (
@@ -1711,10 +1694,10 @@ export default function PeriodTrackerPage() {
                 </div>
 
                 <div className="cycle-insight-chip pms">
-                  <span className="cycle-insight-chip-title">🌙 Prediksi Jendela PMS</span>
+                  <span className="cycle-insight-chip-title">🌙 Jendela PMS</span>
                   <strong>
                     {analytics.pmsStart && analytics.pmsEnd
-                      ? `${formatIndoDate(analytics.pmsStart)} – ${formatIndoDate(analytics.pmsEnd)}`
+                      ? formatIndoDateRangeCompact(analytics.pmsStart, analytics.pmsEnd)
                       : "Butuh 1 data haid"}
                   </strong>
                   <span className="cycle-insight-sub">

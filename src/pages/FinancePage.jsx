@@ -163,6 +163,10 @@ export default function FinancePage({
   const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const namaBulan = now.toLocaleDateString("id-ID", { month: "long" });
 
+  const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevYearMonth = `${prevMonthDate.getFullYear()}-${String(prevMonthDate.getMonth() + 1).padStart(2, "0")}`;
+  const namaBulanLalu = prevMonthDate.toLocaleDateString("id-ID", { month: "long" });
+
   // Pemasukan & Pengeluaran hanya dihitung dari transaksi bulan berjalan
   const monthlyRecords = financeRecords.filter((rec) =>
     rec.date ? rec.date.startsWith(currentYearMonth) : false,
@@ -175,6 +179,36 @@ export default function FinancePage({
   const monthlyExpense = monthlyRecords
     .filter((r) => r.type === "expense")
     .reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+
+  // Perbandingan dengan bulan lalu
+  const prevMonthRecords = financeRecords.filter((rec) =>
+    rec.date ? rec.date.startsWith(prevYearMonth) : false,
+  );
+  const prevMonthlyIncome = prevMonthRecords
+    .filter((r) => r.type === "income")
+    .reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+  const prevMonthlyExpense = prevMonthRecords
+    .filter((r) => r.type === "expense")
+    .reduce((acc, curr) => acc + Number(curr.amount || 0), 0);
+  const prevMonthEndBalance = financeRecords
+    .filter((rec) => (rec.date ? rec.date < `${currentYearMonth}-01` : false))
+    .reduce((acc, curr) => {
+      return curr.type === "income"
+        ? acc + Number(curr.amount || 0)
+        : acc - Number(curr.amount || 0);
+    }, 0);
+
+  const formatMonthComparison = (currentVal, prevVal) => {
+    if (prevVal === 0) {
+      return currentVal === 0
+        ? `Sama seperti bulan ${namaBulanLalu}`
+        : `Belum ada data bulan ${namaBulanLalu}`;
+    }
+    const diffPct = Math.round(((currentVal - prevVal) / Math.abs(prevVal)) * 100);
+    if (diffPct === 0) return `0% dibanding bulan ${namaBulanLalu}`;
+    const sign = diffPct > 0 ? "+" : "";
+    return `${sign}${diffPct}% dibanding bulan ${namaBulanLalu}`;
+  };
 
   // Saldo Kantong Utama tetap dihitung dari akumulasi seluruh waktu (all-time)
   const currentBalance = financeRecords.reduce((acc, curr) => {
@@ -490,7 +524,9 @@ export default function FinancePage({
                 <span className="hub-stat-value">
                   Rp {currentBalance.toLocaleString("id-ID")}
                 </span>
-                <span className="clay-stat-sub">Total Saldo Aktif</span>
+                <span className="clay-stat-sub">
+                  {formatMonthComparison(currentBalance, prevMonthEndBalance)}
+                </span>
               </div>
             </div>
 
@@ -501,7 +537,9 @@ export default function FinancePage({
                 <span className="hub-stat-value font-income">
                   +Rp {monthlyIncome.toLocaleString("id-ID")}
                 </span>
-                <span className="clay-stat-sub">Reset tiap awal bulan</span>
+                <span className="clay-stat-sub">
+                  {formatMonthComparison(monthlyIncome, prevMonthlyIncome)}
+                </span>
               </div>
             </div>
 
@@ -512,7 +550,9 @@ export default function FinancePage({
                 <span className="hub-stat-value font-expense">
                   -Rp {monthlyExpense.toLocaleString("id-ID")}
                 </span>
-                <span className="clay-stat-sub">Reset tiap awal bulan</span>
+                <span className="clay-stat-sub">
+                  {formatMonthComparison(monthlyExpense, prevMonthlyExpense)}
+                </span>
               </div>
             </div>
           </div>

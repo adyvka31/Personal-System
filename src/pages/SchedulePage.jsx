@@ -1378,14 +1378,16 @@ export default function SchedulePage() {
                 <div className="day-title-group">
                   <span className="day-badge-dot" />
                   <div>
-                    <h4 className="schedule-day-title">{dayData.dayName}</h4>
+                    <div className="day-title-top-row">
+                      <h4 className="schedule-day-title">{dayData.dayName}</h4>
+                      <span className="day-classes-count">
+                        {dayData.classes.length} Kegiatan
+                      </span>
+                    </div>
                     <span className="day-card-date-sub">
                       {dayData.dateDisplay}
                     </span>
                   </div>
-                  <span className="day-classes-count">
-                    {dayData.classes.length} Kelas
-                  </span>
                 </div>
                 <button
                   className="clay-btn-add-schedule"

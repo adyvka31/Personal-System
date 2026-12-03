@@ -24,16 +24,6 @@ import { notifyEdit } from "../utils/notification";
 import { igniteStreakActivity } from "../utils/streakSystem";
 import CelebrationBurst from "../components/CelebrationBurst";
 
-const INDO_DAY_NAMES = [
-  "Minggu",
-  "Senin",
-  "Selasa",
-  "Rabu",
-  "Kamis",
-  "Jumat",
-  "Sabtu",
-];
-
 const DAILY_AFFIRMATIONS = [
   "Kesulitan belajar hari ini adalah jembatan menuju universitas impianmu besok.",
   "Konsistensi kecil setiap hari mengalahkan bakat yang malas. Kamu pasti bisa!",
@@ -649,13 +639,11 @@ export default function DashboardPage({
                     viewMonth,
                     dayNumber,
                   );
-                  const thisDayName = INDO_DAY_NAMES[dayOfWeek];
 
-                  // Deteksi apakah ada jadwal kuliah / TO di tanggal/hari ini
-                  const hasSchedule = schedulesList.some((s) => {
-                    if (s.date) return s.date === thisDateKey;
-                    return s.day?.toLowerCase() === thisDayName.toLowerCase();
-                  });
+                  // Sinkron dengan Kalender Bubuy (SchedulePage): cek berdasarkan tanggal pasti
+                  const hasSchedule = schedulesList.some(
+                    (s) => s.date === thisDateKey,
+                  );
 
                   return (
                     <span
