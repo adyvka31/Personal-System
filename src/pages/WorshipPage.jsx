@@ -933,35 +933,80 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
     [hafalanItems],
   );
 
-  const surahsInSetoranJuz = useMemo(() => getSurahsInJuz(setJuz), [setJuz]);
+  const isJuzAvailableForZiyadah = useCallback(
+    (juzValue) =>
+      getSurahsInJuz(juzValue).some(
+        (s) => !getZiyadahBoundsForSurah(juzValue, s).isCompleted,
+      ),
+    [getZiyadahBoundsForSurah],
+  );
 
-  const availableSetoranSurahs = useMemo(() => {
-    if (editingSetoranId) return surahsInSetoranJuz;
+  const isJuzAvailableForMurojaah = useCallback(
+    (juzValue) =>
+      getSurahsInJuz(juzValue).some(
+        (s) => getMurojaahBoundsForSurah(juzValue, s).isAvailable,
+      ),
+    [getMurojaahBoundsForSurah],
+  );
+
+  const findNextAvailableZiyadahJuz = useCallback(
+    (preferredJuz = "Juz 30") => {
+      if (isJuzAvailableForZiyadah(preferredJuz)) return preferredJuz;
+      const startNum = parseJuzNumber(preferredJuz);
+      for (let j = startNum - 1; j >= 1; j -= 1) {
+        if (isJuzAvailableForZiyadah(`Juz ${j}`)) return `Juz ${j}`;
+      }
+      for (let j = 30; j > startNum; j -= 1) {
+        if (isJuzAvailableForZiyadah(`Juz ${j}`)) return `Juz ${j}`;
+      }
+      return preferredJuz;
+    },
+    [isJuzAvailableForZiyadah],
+  );
+
+  const setoranJuzDropdownOptions = useMemo(() => {
+    if (editingSetoranId) return JUZ_OPTIONS;
     if (setType === "ziyadah") {
-      return surahsInSetoranJuz.filter(
-        (s) => !getZiyadahBoundsForSurah(setJuz, s).isCompleted,
-      );
+      return JUZ_OPTIONS.map((opt) => ({
+        ...opt,
+        disabled: !isJuzAvailableForZiyadah(opt.value),
+      }));
     }
     if (setType === "murojaah") {
-      return surahsInSetoranJuz.filter(
-        (s) => getMurojaahBoundsForSurah(setJuz, s).isAvailable,
-      );
+      return JUZ_OPTIONS.filter((opt) => isJuzAvailableForMurojaah(opt.value));
     }
-    return surahsInSetoranJuz;
+    return JUZ_OPTIONS;
   }, [
-    surahsInSetoranJuz,
-    setType,
     editingSetoranId,
-    getZiyadahBoundsForSurah,
-    getMurojaahBoundsForSurah,
-    setJuz,
+    setType,
+    isJuzAvailableForZiyadah,
+    isJuzAvailableForMurojaah,
   ]);
 
+  const surahsInSetoranJuz = useMemo(() => getSurahsInJuz(setJuz), [setJuz]);
+
   const setoranSurahDropdownOptions = useMemo(() => {
-    const baseOptions = availableSetoranSurahs.map((s) => ({
-      value: s.name,
-      label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
-    }));
+    let baseOptions;
+    if (!editingSetoranId && setType === "ziyadah") {
+      baseOptions = surahsInSetoranJuz.map((s) => ({
+        value: s.name,
+        label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
+        disabled: getZiyadahBoundsForSurah(setJuz, s).isCompleted,
+      }));
+    } else if (!editingSetoranId && setType === "murojaah") {
+      baseOptions = surahsInSetoranJuz
+        .filter((s) => getMurojaahBoundsForSurah(setJuz, s).isAvailable)
+        .map((s) => ({
+          value: s.name,
+          label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
+        }));
+    } else {
+      baseOptions = surahsInSetoranJuz.map((s) => ({
+        value: s.name,
+        label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
+      }));
+    }
+
     if (editingSetoranId && setSurah) {
       const hasCurrent = baseOptions.some(
         (opt) => normalizeSurahName(opt.value) === normalizeSurahName(setSurah),
@@ -971,7 +1016,15 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
       }
     }
     return baseOptions;
-  }, [availableSetoranSurahs, editingSetoranId, setSurah]);
+  }, [
+    surahsInSetoranJuz,
+    setType,
+    editingSetoranId,
+    setSurah,
+    setJuz,
+    getZiyadahBoundsForSurah,
+    getMurojaahBoundsForSurah,
+  ]);
 
   const selectedSetoranSurahInfo = useMemo(() => {
     const inJuz = surahsInSetoranJuz.find(
@@ -1027,19 +1080,26 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
   // Surah tambahan (Block 2 saat centang lintas surah)
   const surahsInExtraSetoranJuz = useMemo(() => getSurahsInJuz(setExtraJuz), [setExtraJuz]);
 
-  const availableExtraSetoranSurahs = useMemo(() => {
-    if (editingSetoranId) return surahsInExtraSetoranJuz;
-    if (setType === "ziyadah") {
-      return surahsInExtraSetoranJuz.filter(
-        (s) => !getZiyadahBoundsForSurah(setExtraJuz, s).isCompleted,
-      );
+  const extraSetoranSurahDropdownOptions = useMemo(() => {
+    if (!editingSetoranId && setType === "ziyadah") {
+      return surahsInExtraSetoranJuz.map((s) => ({
+        value: s.name,
+        label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
+        disabled: getZiyadahBoundsForSurah(setExtraJuz, s).isCompleted,
+      }));
     }
-    if (setType === "murojaah") {
-      return surahsInExtraSetoranJuz.filter(
-        (s) => getMurojaahBoundsForSurah(setExtraJuz, s).isAvailable,
-      );
+    if (!editingSetoranId && setType === "murojaah") {
+      return surahsInExtraSetoranJuz
+        .filter((s) => getMurojaahBoundsForSurah(setExtraJuz, s).isAvailable)
+        .map((s) => ({
+          value: s.name,
+          label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
+        }));
     }
-    return surahsInExtraSetoranJuz;
+    return surahsInExtraSetoranJuz.map((s) => ({
+      value: s.name,
+      label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
+    }));
   }, [
     surahsInExtraSetoranJuz,
     setType,
@@ -1048,15 +1108,6 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
     getMurojaahBoundsForSurah,
     setExtraJuz,
   ]);
-
-  const extraSetoranSurahDropdownOptions = useMemo(
-    () =>
-      availableExtraSetoranSurahs.map((s) => ({
-        value: s.name,
-        label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
-      })),
-    [availableExtraSetoranSurahs],
-  );
 
   const selectedExtraSetoranSurahInfo = useMemo(() => {
     const inJuz = surahsInExtraSetoranJuz.find(
@@ -1267,22 +1318,27 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
     setSetType(nextType);
     if (editingSetoranId) return;
     if (nextType === "ziyadah") {
-      const avail = surahsInSetoranJuz.filter(
-        (s) => !getZiyadahBoundsForSurah(setJuz, s).isCompleted,
+      const targetJuz = findNextAvailableZiyadahJuz(setJuz);
+      setSetJuz(targetJuz);
+      const avail = getSurahsInJuz(targetJuz).filter(
+        (s) => !getZiyadahBoundsForSurah(targetJuz, s).isCompleted,
       );
       const currentMatch = avail.find(
         (s) => normalizeSurahName(s.name) === normalizeSurahName(setSurah),
       );
-      applySurahSelectionForSetoran(setJuz, currentMatch || avail[0], "ziyadah");
+      applySurahSelectionForSetoran(targetJuz, currentMatch || avail[0], "ziyadah");
 
-      const availExtra = surahsInExtraSetoranJuz.filter(
-        (s) => !getZiyadahBoundsForSurah(setExtraJuz, s).isCompleted,
+      const nextExtraPreferred = targetJuz === "Juz 30" ? "Juz 29" : setExtraJuz;
+      const targetExtraJuz = findNextAvailableZiyadahJuz(nextExtraPreferred);
+      setSetExtraJuz(targetExtraJuz);
+      const availExtra = getSurahsInJuz(targetExtraJuz).filter(
+        (s) => !getZiyadahBoundsForSurah(targetExtraJuz, s).isCompleted,
       );
       const currentExtraMatch = availExtra.find(
         (s) => normalizeSurahName(s.name) === normalizeSurahName(setExtraSurah),
       );
       applyExtraSurahSelectionForSetoran(
-        setExtraJuz,
+        targetExtraJuz,
         currentExtraMatch || availExtra[0],
         "ziyadah",
       );
@@ -1332,6 +1388,9 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
     setIsMultiSurahSetoran(checked);
     if (checked) {
       let defaultExtraJuz = setJuz === "Juz 30" ? "Juz 29" : "Juz 30";
+      if (!editingSetoranId && setType === "ziyadah") {
+        defaultExtraJuz = findNextAvailableZiyadahJuz(defaultExtraJuz);
+      }
       let list = getSurahsInJuz(defaultExtraJuz);
       let filtered =
         !editingSetoranId && setType === "ziyadah"
@@ -1634,7 +1693,10 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
         setSetAyatEnd(1);
       }
     } else {
-      const defaultJuz = "Juz 30";
+      const defaultJuz =
+        prefillType === "ziyadah"
+          ? findNextAvailableZiyadahJuz("Juz 30")
+          : "Juz 30";
       const list = getSurahsInJuz(defaultJuz);
       const first =
         prefillType === "ziyadah"
@@ -3246,7 +3308,7 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
                   <ClaySelect
                     value={setJuz}
                     onChange={handleSetJuzChange}
-                    options={JUZ_OPTIONS}
+                    options={setoranJuzDropdownOptions}
                     searchPlaceholder="Cari Juz..."
                   />
                 </div>
@@ -3339,7 +3401,7 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
                       <ClaySelect
                         value={setExtraJuz}
                         onChange={handleSetExtraJuzChange}
-                        options={JUZ_OPTIONS}
+                        options={setoranJuzDropdownOptions}
                         searchPlaceholder="Cari Juz..."
                       />
                     </div>

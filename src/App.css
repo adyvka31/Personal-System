@@ -5030,6 +5030,18 @@ body {
   color: #8a799b;
 }
 
+.clay-custom-dropdown-item.disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  background: transparent;
+  color: #94a3b8;
+}
+
+.clay-custom-dropdown-item.disabled:hover {
+  background: transparent;
+  transform: none;
+}
+
 .clay-dropdown-group-label {
   font-size: 10px;
   font-weight: 800;

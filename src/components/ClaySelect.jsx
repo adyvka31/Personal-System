@@ -195,6 +195,7 @@ export default function ClaySelect({
             {filteredOptions.length > 0 ? (
               filteredOptions.map((opt, idx) => {
                 const isSelected = String(opt.value) === String(value);
+                const isDisabled = Boolean(opt.disabled);
                 const showGroupHeader =
                   opt.group &&
                   (idx === 0 || filteredOptions[idx - 1].group !== opt.group);
@@ -207,8 +208,12 @@ export default function ClaySelect({
                     <div
                       role="option"
                       aria-selected={isSelected}
-                      className={`clay-custom-dropdown-item ${isSelected ? "selected" : ""}`}
-                      onClick={() => handleSelect(opt.value)}
+                      aria-disabled={isDisabled}
+                      className={`clay-custom-dropdown-item ${isSelected ? "selected" : ""} ${isDisabled ? "disabled" : ""}`}
+                      onClick={() => {
+                        if (isDisabled) return;
+                        handleSelect(opt.value);
+                      }}
                     >
                       <span>{opt.label}</span>
                       {isSelected && <span className="dropdown-check-mark">✓</span>}
