@@ -67,3 +67,54 @@ export function formatIndoDateShort(dateInput, fallback = "-") {
 
   return INDO_SHORT_FMT.format(dateObj);
 }
+
+const INDO_COMPACT_FMT = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+function parseDateSafe(dateInput) {
+  if (!dateInput) return null;
+  const str = String(dateInput).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    const [year, month, day] = str.split("-").map(Number);
+    const d = new Date(year, month - 1, day);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  const d = new Date(dateInput);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * Memformat tanggal ringkas "13 Des 2026".
+ */
+export function formatIndoDateCompact(dateInput, fallback = "-") {
+  const d = parseDateSafe(dateInput);
+  if (!d) return dateInput ? String(dateInput) : fallback;
+  return INDO_COMPACT_FMT.format(d);
+}
+
+/**
+ * Memformat rentang tanggal ringkas (mis. "11–15 Des 2026" atau "28 Nov–2 Des 2026").
+ */
+export function formatIndoDateRangeCompact(startInput, endInput) {
+  const s = parseDateSafe(startInput);
+  const e = parseDateSafe(endInput);
+  if (!s || !e) return "-";
+
+  const sDay = s.getDate();
+  const eDay = e.getDate();
+  const sMonth = s.toLocaleDateString("id-ID", { month: "short" });
+  const eMonth = e.toLocaleDateString("id-ID", { month: "short" });
+  const sYear = s.getFullYear();
+  const eYear = e.getFullYear();
+
+  if (sYear === eYear && sMonth === eMonth) {
+    return `${sDay}–${eDay} ${sMonth} ${sYear}`;
+  }
+  if (sYear === eYear) {
+    return `${sDay} ${sMonth}–${eDay} ${eMonth} ${sYear}`;
+  }
+  return `${sDay} ${sMonth} ${sYear}–${eDay} ${eMonth} ${eYear}`;
+}

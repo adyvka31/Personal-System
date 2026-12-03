@@ -99,7 +99,7 @@ export default function Sidebar({
               <line x1="16" y1="17" x2="8" y2="17" />
             </svg>
           </span>
-          <span className="menu-text">Penulisan</span>
+          <span className="menu-text">Penulisan Catatan</span>
         </button>
 
         <button
@@ -123,7 +123,7 @@ export default function Sidebar({
               <line x1="3" y1="10" x2="21" y2="10" />
             </svg>
           </span>
-          <span className="menu-text">Jadwal & Presensi</span>
+          <span className="menu-text">Jadwal Kegiatan</span>
         </button>
 
         <button
@@ -145,7 +145,7 @@ export default function Sidebar({
               <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
             </svg>
           </span>
-          <span className="menu-text">Tugas & Catatan</span>
+          <span className="menu-text">Daftar Tugas</span>
         </button>
 
  <button
@@ -189,7 +189,7 @@ export default function Sidebar({
               <path d="M6 12v5c3 3 9 3 12 0v-5" />
             </svg>
           </span>
-          <span className="menu-text">Silabus & Skor</span>
+          <span className="menu-text">Capaian Belajar</span>
         </button>
 
         <button

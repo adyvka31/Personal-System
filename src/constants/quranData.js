@@ -231,3 +231,16 @@ export function parseAyatRange(ayatRangeStr, fallbackStart = 1, fallbackEnd = 1)
     end: fallbackEnd,
   };
 }
+
+export function getJuzForSurahAyat(surahNumber, ayatNumber = 1) {
+  const found = QURAN_JUZ_RANGES.find((j) => {
+    const afterStart =
+      surahNumber > j.start.surah ||
+      (surahNumber === j.start.surah && ayatNumber >= j.start.ayat);
+    const beforeEnd =
+      surahNumber < j.end.surah ||
+      (surahNumber === j.end.surah && ayatNumber <= j.end.ayat);
+    return afterStart && beforeEnd;
+  });
+  return found ? `Juz ${found.juz}` : "Juz 30";
+}

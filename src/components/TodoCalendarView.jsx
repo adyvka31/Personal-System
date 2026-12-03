@@ -22,7 +22,7 @@ export default function TodoCalendarView({
     "Rutinitas & Pribadi",
   ],
 }) {
-  const [calSubMode, setCalSubMode] = useState("day"); // "day" | "week" | "month"
+  const [calSubMode, setCalSubMode] = useState("week"); // "day" | "week" | "month"
   const [selectedDate, setSelectedDate] = useState(() => new Date());
   const [viewMonthDate, setViewMonthDate] = useState(() => new Date());
   const [filterCategory, setFilterCategory] = useState("all");

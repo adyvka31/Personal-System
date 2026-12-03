@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, memo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, memo } from "react";
 import { db } from "../firebase";
 import {
   collection,
@@ -215,6 +215,11 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
   const [setSurah, setSetSurah] = useState("An-Naba'");
   const [setAyatStart, setSetAyatStart] = useState(1);
   const [setAyatEnd, setSetAyatEnd] = useState(40);
+  const [isMultiSurahSetoran, setIsMultiSurahSetoran] = useState(false);
+  const [setExtraJuz, setSetExtraJuz] = useState("Juz 29");
+  const [setExtraSurah, setSetExtraSurah] = useState("Al-Mulk");
+  const [setExtraAyatStart, setSetExtraAyatStart] = useState(1);
+  const [setExtraAyatEnd, setSetExtraAyatEnd] = useState(30);
   const [setType, setSetType] = useState("murojaah");
   const [setMentor, setSetMentor] = useState("Mandiri");
   const [setGrade, setSetGrade] = useState("jayyid_jiddan");
@@ -854,21 +859,119 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
     setIsHafalanModalOpen(true);
   };
 
+  const getZiyadahBoundsForSurah = useCallback(
+    (juzValue, surahObj) => {
+      if (!surahObj) {
+        return { isCompleted: false, minStart: 1, maxEnd: 1, existing: null };
+      }
+      const juzNum = parseJuzNumber(juzValue);
+      const existing =
+        hafalanItems.find(
+          (item) =>
+            parseJuzNumber(item.juz) === juzNum &&
+            normalizeSurahName(item.title) === normalizeSurahName(surahObj.name),
+        ) || null;
+      const juzStart = surahObj.juzStartAyat || 1;
+      const juzEnd = surahObj.juzEndAyat || surahObj.totalAyat;
+
+      if (!existing) {
+        return { isCompleted: false, minStart: juzStart, maxEnd: juzEnd, existing: null };
+      }
+      const parsed = parseAyatRange(existing.ayatRange, 1, surahObj.totalAyat);
+      const isCompleted = parsed.start <= juzStart && parsed.end >= juzEnd;
+      if (isCompleted) {
+        return { isCompleted: true, minStart: juzEnd, maxEnd: juzEnd, existing };
+      }
+      if (parsed.start <= juzStart && parsed.end < juzEnd) {
+        return {
+          isCompleted: false,
+          minStart: parsed.end + 1,
+          maxEnd: juzEnd,
+          existing,
+        };
+      }
+      if (parsed.start > juzStart) {
+        return {
+          isCompleted: false,
+          minStart: juzStart,
+          maxEnd: parsed.start - 1,
+          existing,
+        };
+      }
+      return { isCompleted: false, minStart: juzStart, maxEnd: juzEnd, existing };
+    },
+    [hafalanItems],
+  );
+
+  const getMurojaahBoundsForSurah = useCallback(
+    (juzValue, surahObj) => {
+      if (!surahObj) {
+        return { isAvailable: false, minStart: 1, maxEnd: 1, existing: null };
+      }
+      const juzNum = parseJuzNumber(juzValue);
+      const existing =
+        hafalanItems.find(
+          (item) =>
+            parseJuzNumber(item.juz) === juzNum &&
+            normalizeSurahName(item.title) === normalizeSurahName(surahObj.name),
+        ) || null;
+      if (!existing) {
+        return { isAvailable: false, minStart: 1, maxEnd: 1, existing: null };
+      }
+      const parsed = parseAyatRange(
+        existing.ayatRange,
+        surahObj.juzStartAyat || 1,
+        surahObj.juzEndAyat || surahObj.totalAyat,
+      );
+      return {
+        isAvailable: true,
+        minStart: Math.max(1, parsed.start),
+        maxEnd: Math.min(surahObj.totalAyat, Math.max(parsed.start, parsed.end)),
+        existing,
+      };
+    },
+    [hafalanItems],
+  );
+
   const surahsInSetoranJuz = useMemo(() => getSurahsInJuz(setJuz), [setJuz]);
 
+  const availableSetoranSurahs = useMemo(() => {
+    if (editingSetoranId) return surahsInSetoranJuz;
+    if (setType === "ziyadah") {
+      return surahsInSetoranJuz.filter(
+        (s) => !getZiyadahBoundsForSurah(setJuz, s).isCompleted,
+      );
+    }
+    if (setType === "murojaah") {
+      return surahsInSetoranJuz.filter(
+        (s) => getMurojaahBoundsForSurah(setJuz, s).isAvailable,
+      );
+    }
+    return surahsInSetoranJuz;
+  }, [
+    surahsInSetoranJuz,
+    setType,
+    editingSetoranId,
+    getZiyadahBoundsForSurah,
+    getMurojaahBoundsForSurah,
+    setJuz,
+  ]);
+
   const setoranSurahDropdownOptions = useMemo(() => {
-    const baseOptions = surahsInSetoranJuz.map((s) => ({
+    const baseOptions = availableSetoranSurahs.map((s) => ({
       value: s.name,
       label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
     }));
-    const hasCurrent = baseOptions.some(
-      (opt) => normalizeSurahName(opt.value) === normalizeSurahName(setSurah),
-    );
-    if (setSurah && !hasCurrent) {
-      return [{ value: setSurah, label: setSurah }, ...baseOptions];
+    if (editingSetoranId && setSurah) {
+      const hasCurrent = baseOptions.some(
+        (opt) => normalizeSurahName(opt.value) === normalizeSurahName(setSurah),
+      );
+      if (!hasCurrent) {
+        return [{ value: setSurah, label: setSurah }, ...baseOptions];
+      }
     }
     return baseOptions;
-  }, [surahsInSetoranJuz, setSurah]);
+  }, [availableSetoranSurahs, editingSetoranId, setSurah]);
 
   const selectedSetoranSurahInfo = useMemo(() => {
     const inJuz = surahsInSetoranJuz.find(
@@ -884,28 +987,365 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
     };
   }, [surahsInSetoranJuz, setSurah]);
 
-  const maxAyatForSetoranSurah = selectedSetoranSurahInfo?.totalAyat || 286;
+  const startSurahZiyadahBounds = useMemo(() => {
+    if (setType !== "ziyadah" || editingSetoranId || !selectedSetoranSurahInfo) {
+      return {
+        isCompleted: false,
+        minStart: 1,
+        maxEnd: selectedSetoranSurahInfo?.totalAyat || 286,
+        existing: null,
+      };
+    }
+    return getZiyadahBoundsForSurah(setJuz, selectedSetoranSurahInfo);
+  }, [setType, editingSetoranId, selectedSetoranSurahInfo, getZiyadahBoundsForSurah, setJuz]);
+
+  const startSurahMurojaahBounds = useMemo(() => {
+    if (setType !== "murojaah" || editingSetoranId || !selectedSetoranSurahInfo) {
+      return {
+        isAvailable: true,
+        minStart: 1,
+        maxEnd: selectedSetoranSurahInfo?.totalAyat || 286,
+        existing: null,
+      };
+    }
+    return getMurojaahBoundsForSurah(setJuz, selectedSetoranSurahInfo);
+  }, [setType, editingSetoranId, selectedSetoranSurahInfo, getMurojaahBoundsForSurah, setJuz]);
+
+  const minAyatForSetoranStart =
+    !editingSetoranId && setType === "ziyadah"
+      ? startSurahZiyadahBounds.minStart
+      : !editingSetoranId && setType === "murojaah"
+        ? startSurahMurojaahBounds.minStart
+        : 1;
+  const maxAyatForSetoranStart =
+    !editingSetoranId && setType === "ziyadah"
+      ? startSurahZiyadahBounds.maxEnd
+      : !editingSetoranId && setType === "murojaah"
+        ? startSurahMurojaahBounds.maxEnd
+        : selectedSetoranSurahInfo?.totalAyat || 286;
+
+  // Surah tambahan (Block 2 saat centang lintas surah)
+  const surahsInExtraSetoranJuz = useMemo(() => getSurahsInJuz(setExtraJuz), [setExtraJuz]);
+
+  const availableExtraSetoranSurahs = useMemo(() => {
+    if (editingSetoranId) return surahsInExtraSetoranJuz;
+    if (setType === "ziyadah") {
+      return surahsInExtraSetoranJuz.filter(
+        (s) => !getZiyadahBoundsForSurah(setExtraJuz, s).isCompleted,
+      );
+    }
+    if (setType === "murojaah") {
+      return surahsInExtraSetoranJuz.filter(
+        (s) => getMurojaahBoundsForSurah(setExtraJuz, s).isAvailable,
+      );
+    }
+    return surahsInExtraSetoranJuz;
+  }, [
+    surahsInExtraSetoranJuz,
+    setType,
+    editingSetoranId,
+    getZiyadahBoundsForSurah,
+    getMurojaahBoundsForSurah,
+    setExtraJuz,
+  ]);
+
+  const extraSetoranSurahDropdownOptions = useMemo(
+    () =>
+      availableExtraSetoranSurahs.map((s) => ({
+        value: s.name,
+        label: `${s.number}. ${s.name} (${s.totalAyat} Ayat)`,
+      })),
+    [availableExtraSetoranSurahs],
+  );
+
+  const selectedExtraSetoranSurahInfo = useMemo(() => {
+    const inJuz = surahsInExtraSetoranJuz.find(
+      (s) => normalizeSurahName(s.name) === normalizeSurahName(setExtraSurah),
+    );
+    if (inJuz) return inJuz;
+    const general = getSurahByName(setExtraSurah);
+    if (!general) return null;
+    return {
+      ...general,
+      juzStartAyat: 1,
+      juzEndAyat: general.totalAyat,
+    };
+  }, [surahsInExtraSetoranJuz, setExtraSurah]);
+
+  const extraSurahZiyadahBounds = useMemo(() => {
+    if (setType !== "ziyadah" || editingSetoranId || !selectedExtraSetoranSurahInfo) {
+      return {
+        isCompleted: false,
+        minStart: 1,
+        maxEnd: selectedExtraSetoranSurahInfo?.totalAyat || 286,
+        existing: null,
+      };
+    }
+    return getZiyadahBoundsForSurah(setExtraJuz, selectedExtraSetoranSurahInfo);
+  }, [
+    setType,
+    editingSetoranId,
+    selectedExtraSetoranSurahInfo,
+    getZiyadahBoundsForSurah,
+    setExtraJuz,
+  ]);
+
+  const extraSurahMurojaahBounds = useMemo(() => {
+    if (setType !== "murojaah" || editingSetoranId || !selectedExtraSetoranSurahInfo) {
+      return {
+        isAvailable: true,
+        minStart: 1,
+        maxEnd: selectedExtraSetoranSurahInfo?.totalAyat || 286,
+        existing: null,
+      };
+    }
+    return getMurojaahBoundsForSurah(setExtraJuz, selectedExtraSetoranSurahInfo);
+  }, [
+    setType,
+    editingSetoranId,
+    selectedExtraSetoranSurahInfo,
+    getMurojaahBoundsForSurah,
+    setExtraJuz,
+  ]);
+
+  const minAyatForExtraSetoran =
+    !editingSetoranId && setType === "ziyadah"
+      ? extraSurahZiyadahBounds.minStart
+      : !editingSetoranId && setType === "murojaah"
+        ? extraSurahMurojaahBounds.minStart
+        : 1;
+  const maxAyatForExtraSetoran =
+    !editingSetoranId && setType === "ziyadah"
+      ? extraSurahZiyadahBounds.maxEnd
+      : !editingSetoranId && setType === "murojaah"
+        ? extraSurahMurojaahBounds.maxEnd
+        : selectedExtraSetoranSurahInfo?.totalAyat || 286;
+
+  const combinedMultiSetoranList = useMemo(() => {
+    const list = [];
+    const pushUnique = (entry) => {
+      if (!entry || !entry.surah) return;
+      const idx = list.findIndex(
+        (item) =>
+          item.surah.number === entry.surah.number && item.juz === entry.juz,
+      );
+      if (idx >= 0) {
+        list[idx] = entry;
+      } else {
+        list.push(entry);
+      }
+    };
+
+    if (selectedSetoranSurahInfo) {
+      const s1 = Number(setAyatStart) || minAyatForSetoranStart;
+      const e1 = Number(setAyatEnd) || maxAyatForSetoranStart;
+      pushUnique({
+        key: `primary_${setJuz}_${selectedSetoranSurahInfo.number}`,
+        surah: selectedSetoranSurahInfo,
+        juz: setJuz,
+        startAyat: s1,
+        endAyat: e1,
+        ayatRangeText: formatAyatRangeText(s1, e1),
+      });
+    }
+
+    if (isMultiSurahSetoran && selectedExtraSetoranSurahInfo) {
+      const s2 = Number(setExtraAyatStart) || minAyatForExtraSetoran;
+      const e2 = Number(setExtraAyatEnd) || maxAyatForExtraSetoran;
+      pushUnique({
+        key: `extra_active_${setExtraJuz}_${selectedExtraSetoranSurahInfo.number}`,
+        surah: selectedExtraSetoranSurahInfo,
+        juz: setExtraJuz,
+        startAyat: s2,
+        endAyat: e2,
+        ayatRangeText: formatAyatRangeText(s2, e2),
+      });
+    }
+
+    return list;
+  }, [
+    selectedSetoranSurahInfo,
+    setJuz,
+    setAyatStart,
+    setAyatEnd,
+    minAyatForSetoranStart,
+    maxAyatForSetoranStart,
+    isMultiSurahSetoran,
+    selectedExtraSetoranSurahInfo,
+    setExtraJuz,
+    setExtraAyatStart,
+    setExtraAyatEnd,
+    minAyatForExtraSetoran,
+    maxAyatForExtraSetoran,
+  ]);
+
+  const applySurahSelectionForSetoran = (juzValue, surahObj, typeValue) => {
+    if (!surahObj) {
+      setSetSurah("");
+      setSetAyatStart(1);
+      setSetAyatEnd(1);
+      return;
+    }
+    setSetSurah(surahObj.name);
+    if (typeValue === "ziyadah" && !editingSetoranId) {
+      const bounds = getZiyadahBoundsForSurah(juzValue, surahObj);
+      setSetAyatStart(bounds.minStart);
+      setSetAyatEnd(bounds.maxEnd);
+    } else if (typeValue === "murojaah" && !editingSetoranId) {
+      const bounds = getMurojaahBoundsForSurah(juzValue, surahObj);
+      setSetAyatStart(bounds.minStart);
+      setSetAyatEnd(bounds.maxEnd);
+    } else {
+      setSetAyatStart(surahObj.juzStartAyat || 1);
+      setSetAyatEnd(surahObj.juzEndAyat || surahObj.totalAyat);
+    }
+  };
+
+  const applyExtraSurahSelectionForSetoran = (juzValue, surahObj, typeValue) => {
+    if (!surahObj) {
+      setSetExtraSurah("");
+      setSetExtraAyatStart(1);
+      setSetExtraAyatEnd(1);
+      return;
+    }
+    setSetExtraSurah(surahObj.name);
+    if (typeValue === "ziyadah" && !editingSetoranId) {
+      const bounds = getZiyadahBoundsForSurah(juzValue, surahObj);
+      setSetExtraAyatStart(bounds.minStart);
+      setSetExtraAyatEnd(bounds.maxEnd);
+    } else if (typeValue === "murojaah" && !editingSetoranId) {
+      const bounds = getMurojaahBoundsForSurah(juzValue, surahObj);
+      setSetExtraAyatStart(bounds.minStart);
+      setSetExtraAyatEnd(bounds.maxEnd);
+    } else {
+      setSetExtraAyatStart(surahObj.juzStartAyat || 1);
+      setSetExtraAyatEnd(surahObj.juzEndAyat || surahObj.totalAyat);
+    }
+  };
 
   const handleSetJuzChange = (nextJuz) => {
     setSetJuz(nextJuz);
     const list = getSurahsInJuz(nextJuz);
-    const first = list[0];
-    if (first) {
-      setSetSurah(first.name);
-      setSetAyatStart(first.juzStartAyat);
-      setSetAyatEnd(first.juzEndAyat);
-    }
+    const filtered =
+      !editingSetoranId && setType === "ziyadah"
+        ? list.filter((s) => !getZiyadahBoundsForSurah(nextJuz, s).isCompleted)
+        : !editingSetoranId && setType === "murojaah"
+          ? list.filter((s) => getMurojaahBoundsForSurah(nextJuz, s).isAvailable)
+          : list;
+    applySurahSelectionForSetoran(nextJuz, filtered[0], setType);
   };
 
   const handleSetSurahChange = (nextSurahName) => {
-    setSetSurah(nextSurahName);
     const inJuz = surahsInSetoranJuz.find(
       (s) => normalizeSurahName(s.name) === normalizeSurahName(nextSurahName),
     );
     const target = inJuz || getSurahByName(nextSurahName);
-    if (target) {
-      setSetAyatStart(target.juzStartAyat || 1);
-      setSetAyatEnd(target.juzEndAyat || target.totalAyat);
+    applySurahSelectionForSetoran(setJuz, target, setType);
+  };
+
+  const handleSetExtraJuzChange = (nextJuz) => {
+    setSetExtraJuz(nextJuz);
+    const list = getSurahsInJuz(nextJuz);
+    const filtered =
+      !editingSetoranId && setType === "ziyadah"
+        ? list.filter((s) => !getZiyadahBoundsForSurah(nextJuz, s).isCompleted)
+        : !editingSetoranId && setType === "murojaah"
+          ? list.filter((s) => getMurojaahBoundsForSurah(nextJuz, s).isAvailable)
+          : list;
+    applyExtraSurahSelectionForSetoran(nextJuz, filtered[0], setType);
+  };
+
+  const handleSetExtraSurahChange = (nextSurahName) => {
+    const inJuz = surahsInExtraSetoranJuz.find(
+      (s) => normalizeSurahName(s.name) === normalizeSurahName(nextSurahName),
+    );
+    const target = inJuz || getSurahByName(nextSurahName);
+    applyExtraSurahSelectionForSetoran(setExtraJuz, target, setType);
+  };
+
+  const handleSetTypeChange = (nextType) => {
+    setSetType(nextType);
+    if (editingSetoranId) return;
+    if (nextType === "ziyadah") {
+      const avail = surahsInSetoranJuz.filter(
+        (s) => !getZiyadahBoundsForSurah(setJuz, s).isCompleted,
+      );
+      const currentMatch = avail.find(
+        (s) => normalizeSurahName(s.name) === normalizeSurahName(setSurah),
+      );
+      applySurahSelectionForSetoran(setJuz, currentMatch || avail[0], "ziyadah");
+
+      const availExtra = surahsInExtraSetoranJuz.filter(
+        (s) => !getZiyadahBoundsForSurah(setExtraJuz, s).isCompleted,
+      );
+      const currentExtraMatch = availExtra.find(
+        (s) => normalizeSurahName(s.name) === normalizeSurahName(setExtraSurah),
+      );
+      applyExtraSurahSelectionForSetoran(
+        setExtraJuz,
+        currentExtraMatch || availExtra[0],
+        "ziyadah",
+      );
+    } else if (nextType === "murojaah") {
+      let targetJuz = setJuz;
+      let avail = surahsInSetoranJuz.filter(
+        (s) => getMurojaahBoundsForSurah(targetJuz, s).isAvailable,
+      );
+      if (avail.length === 0 && hafalanItems.length > 0) {
+        targetJuz = `Juz ${parseJuzNumber(hafalanItems[0].juz || "Juz 30")}`;
+        setSetJuz(targetJuz);
+        avail = getSurahsInJuz(targetJuz).filter(
+          (s) => getMurojaahBoundsForSurah(targetJuz, s).isAvailable,
+        );
+      }
+      const currentMatch = avail.find(
+        (s) => normalizeSurahName(s.name) === normalizeSurahName(setSurah),
+      );
+      applySurahSelectionForSetoran(targetJuz, currentMatch || avail[0], "murojaah");
+
+      const availExtra = surahsInExtraSetoranJuz.filter(
+        (s) => getMurojaahBoundsForSurah(setExtraJuz, s).isAvailable,
+      );
+      const currentExtraMatch = availExtra.find(
+        (s) => normalizeSurahName(s.name) === normalizeSurahName(setExtraSurah),
+      );
+      applyExtraSurahSelectionForSetoran(
+        setExtraJuz,
+        currentExtraMatch || availExtra[0],
+        "murojaah",
+      );
+    } else {
+      if (selectedSetoranSurahInfo) {
+        applySurahSelectionForSetoran(setJuz, selectedSetoranSurahInfo, nextType);
+      }
+      if (selectedExtraSetoranSurahInfo) {
+        applyExtraSurahSelectionForSetoran(
+          setExtraJuz,
+          selectedExtraSetoranSurahInfo,
+          nextType,
+        );
+      }
+    }
+  };
+
+  const handleToggleMultiSurah = (checked) => {
+    setIsMultiSurahSetoran(checked);
+    if (checked) {
+      let defaultExtraJuz = setJuz === "Juz 30" ? "Juz 29" : "Juz 30";
+      let list = getSurahsInJuz(defaultExtraJuz);
+      let filtered =
+        !editingSetoranId && setType === "ziyadah"
+          ? list.filter((s) => !getZiyadahBoundsForSurah(defaultExtraJuz, s).isCompleted)
+          : !editingSetoranId && setType === "murojaah"
+            ? list.filter((s) => getMurojaahBoundsForSurah(defaultExtraJuz, s).isAvailable)
+            : list;
+      if (!editingSetoranId && setType === "murojaah" && filtered.length === 0) {
+        defaultExtraJuz = setJuz;
+        list = getSurahsInJuz(defaultExtraJuz);
+        filtered = list.filter((s) => getMurojaahBoundsForSurah(defaultExtraJuz, s).isAvailable);
+      }
+      setSetExtraJuz(defaultExtraJuz);
+      applyExtraSurahSelectionForSetoran(defaultExtraJuz, filtered[0], setType);
     }
   };
 
@@ -1153,6 +1593,7 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
   const openCreateSetoran = (prefillItem = null, prefillType = "murojaah") => {
     setEditingSetoranId(null);
     setSetDate(todayKey);
+    setIsMultiSurahSetoran(false);
     if (prefillItem && typeof prefillItem === "object") {
       const resolvedJuzNum = parseJuzNumber(prefillItem.juz || "Juz 30");
       const resolvedJuz = `Juz ${resolvedJuzNum}`;
@@ -1166,17 +1607,50 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
         matched?.juzStartAyat || 1,
         matched?.juzEndAyat || matched?.totalAyat || 1,
       );
+      const surahName =
+        matched?.name || prefillItem.title || list[0]?.name || "An-Naba'";
       setSetJuz(resolvedJuz);
-      setSetSurah(matched?.name || prefillItem.title || list[0]?.name || "An-Naba'");
+      setSetSurah(surahName);
       setSetAyatStart(parsedRange.start);
       setSetAyatEnd(parsedRange.end);
+    } else if (prefillType === "murojaah") {
+      let defaultJuz = "Juz 30";
+      let list = getSurahsInJuz(defaultJuz);
+      let first = list.find((s) => getMurojaahBoundsForSurah(defaultJuz, s).isAvailable);
+      if (!first && hafalanItems.length > 0) {
+        defaultJuz = `Juz ${parseJuzNumber(hafalanItems[0].juz || "Juz 30")}`;
+        list = getSurahsInJuz(defaultJuz);
+        first = list.find((s) => getMurojaahBoundsForSurah(defaultJuz, s).isAvailable);
+      }
+      setSetJuz(defaultJuz);
+      if (first) {
+        const bounds = getMurojaahBoundsForSurah(defaultJuz, first);
+        setSetSurah(first.name);
+        setSetAyatStart(bounds.minStart);
+        setSetAyatEnd(bounds.maxEnd);
+      } else {
+        setSetSurah("");
+        setSetAyatStart(1);
+        setSetAyatEnd(1);
+      }
     } else {
       const defaultJuz = "Juz 30";
-      const first = getSurahsInJuz(defaultJuz)[0];
+      const list = getSurahsInJuz(defaultJuz);
+      const first =
+        prefillType === "ziyadah"
+          ? list.find((s) => !getZiyadahBoundsForSurah(defaultJuz, s).isCompleted) ||
+            list[0]
+          : list[0];
       setSetJuz(defaultJuz);
       setSetSurah(first?.name || "An-Naba'");
-      setSetAyatStart(first?.juzStartAyat || 1);
-      setSetAyatEnd(first?.juzEndAyat || 40);
+      if (prefillType === "ziyadah" && first) {
+        const bounds = getZiyadahBoundsForSurah(defaultJuz, first);
+        setSetAyatStart(bounds.minStart);
+        setSetAyatEnd(bounds.maxEnd);
+      } else {
+        setSetAyatStart(first?.juzStartAyat || 1);
+        setSetAyatEnd(first?.juzEndAyat || 40);
+      }
     }
     setSetType(prefillType);
     setSetMentor("Mandiri");
@@ -1187,6 +1661,7 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
 
   const openEditSetoran = (log) => {
     setEditingSetoranId(log.id);
+    setIsMultiSurahSetoran(false);
     setSetDate(log.date || todayKey);
 
     let resolvedJuz = log.juz || "";
@@ -1215,8 +1690,10 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
             matched?.juzEndAyat || matched?.totalAyat || 1,
           );
 
+    const surahName =
+      matched?.name || rawSurahGuess || list[0]?.name || "An-Naba'";
     setSetJuz(resolvedJuz);
-    setSetSurah(matched?.name || rawSurahGuess || list[0]?.name || "An-Naba'");
+    setSetSurah(surahName);
     setSetAyatStart(parsedRange.start);
     setSetAyatEnd(parsedRange.end);
     setSetType(log.type || "murojaah");
@@ -1232,24 +1709,26 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
 
     const startNum = Number(setAyatStart);
     const endNum = Number(setAyatEnd);
-    if (
-      !Number.isInteger(startNum) ||
-      !Number.isInteger(endNum) ||
-      startNum < 1 ||
-      endNum < startNum ||
-      endNum > maxAyatForSetoranSurah
-    ) {
-      notifyError(
-        `Rentang ayat harus antara 1 sampai ${maxAyatForSetoranSurah} (Ayat Awal ≤ Ayat Akhir).`,
-        "Rentang Ayat Tidak Valid ⚠️",
-      );
-      return;
-    }
-
-    const formattedRange = formatAyatRangeText(startNum, endNum);
-    const resolvedMaterial = `${setSurah.trim()} (${setJuz}, ${formattedRange})`;
 
     if (editingSetoranId) {
+      const maxSingle = selectedSetoranSurahInfo?.totalAyat || 286;
+      if (
+        !Number.isInteger(startNum) ||
+        !Number.isInteger(endNum) ||
+        startNum < 1 ||
+        endNum < startNum ||
+        endNum > maxSingle
+      ) {
+        notifyError(
+          `Rentang ayat harus antara 1 sampai ${maxSingle} (Ayat Awal ≤ Ayat Akhir).`,
+          "Rentang Ayat Tidak Valid ⚠️",
+        );
+        return;
+      }
+
+      const formattedRange = formatAyatRangeText(startNum, endNum);
+      const resolvedMaterial = `${setSurah.trim()} (${setJuz}, ${formattedRange})`;
+
       const confirmed = await askConfirm({
         title: "Simpan Perubahan Setoran?",
         message: `Perbarui catatan setoran "${resolvedMaterial}"?`,
@@ -1282,100 +1761,178 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
       return;
     }
 
-    const existingHafalan = findMatchingHafalanItem(setJuz, setSurah);
-    if (setType === "ziyadah" && existingHafalan) {
-      const existingRange = parseAyatRange(
-        existingHafalan.ayatRange,
-        1,
-        maxAyatForSetoranSurah,
+    if (
+      !Number.isInteger(startNum) ||
+      !Number.isInteger(endNum) ||
+      startNum < minAyatForSetoranStart ||
+      startNum > maxAyatForSetoranStart ||
+      endNum < startNum ||
+      endNum > maxAyatForSetoranStart
+    ) {
+      notifyError(
+        `Rentang ayat surah pertama harus antara ${minAyatForSetoranStart} sampai ${maxAyatForSetoranStart} (Ayat Awal ≤ Ayat Akhir).`,
+        "Rentang Ayat Tidak Valid ⚠️",
       );
-      const isAlreadyMemorized =
-        startNum >= existingRange.start && endNum <= existingRange.end;
-      if (isAlreadyMemorized) {
-        const nextSuggestedStart = Math.min(
-          maxAyatForSetoranSurah,
-          existingRange.end + 1,
-        );
+      return;
+    }
+
+    if (isMultiSurahSetoran && selectedExtraSetoranSurahInfo) {
+      const s2 = Number(setExtraAyatStart);
+      const e2 = Number(setExtraAyatEnd);
+      if (
+        !Number.isInteger(s2) ||
+        !Number.isInteger(e2) ||
+        s2 < minAyatForExtraSetoran ||
+        s2 > maxAyatForExtraSetoran ||
+        e2 < s2 ||
+        e2 > maxAyatForExtraSetoran
+      ) {
         notifyError(
-          `QS. ${setSurah} (${formattedRange}) sudah pernah dihafal (${existingHafalan.ayatRange}). Pilih jenis setoran "Murojaah" untuk mengulang, atau pilih ayat baru mulai ayat ${nextSuggestedStart}–${maxAyatForSetoranSurah} untuk Ziyadah.`,
+          `Rentang ayat surah tambahan harus antara ${minAyatForExtraSetoran} sampai ${maxAyatForExtraSetoran} (Ayat Awal ≤ Ayat Akhir).`,
+          "Rentang Ayat Tidak Valid ⚠️",
+        );
+        return;
+      }
+    }
+
+    const segmentsToSave = isMultiSurahSetoran
+      ? combinedMultiSetoranList
+      : combinedMultiSetoranList.slice(0, 1);
+
+    if (segmentsToSave.length === 0) return;
+
+    if (setType === "murojaah") {
+      const missingSegment = segmentsToSave.find(
+        (seg) => !findMatchingHafalanItem(seg.juz, seg.surah.name),
+      );
+      if (missingSegment) {
+        notifyError(
+          `QS. ${missingSegment.surah.name} belum ada di Daftar Hafalan. Untuk hafalan baru, pilih jenis setoran "Ziyadah".`,
+          "Belum Ada di Daftar Hafalan ⚠️",
+        );
+        return;
+      }
+    }
+
+    if (setType === "ziyadah") {
+      const blockedSegment = segmentsToSave.find((seg) => {
+        const existing = findMatchingHafalanItem(seg.juz, seg.surah.name);
+        if (!existing) return false;
+        const existingRange = parseAyatRange(
+          existing.ayatRange,
+          1,
+          seg.surah.totalAyat,
+        );
+        return (
+          seg.startAyat >= existingRange.start && seg.endAyat <= existingRange.end
+        );
+      });
+
+      if (blockedSegment) {
+        notifyError(
+          `QS. ${blockedSegment.surah.name} (${blockedSegment.ayatRangeText}) sudah pernah dihafal. Gunakan jenis setoran "Murojaah" atau pilih ayat yang belum dihafal.`,
           "Sudah Pernah Dihafal ⚠️",
         );
         return;
       }
     }
 
+    const summaryLabel =
+      segmentsToSave.length === 1
+        ? `${segmentsToSave[0].surah.name} (${segmentsToSave[0].juz}, ${segmentsToSave[0].ayatRangeText})`
+        : segmentsToSave.map((s) => `${s.surah.name} (${s.ayatRangeText})`).join(", ");
+
     const confirmed = await askConfirm({
       title: "Catat Setoran Hafalan?",
-      message: `Simpan catatan setoran "${resolvedMaterial}"?`,
+      message: `Simpan catatan setoran "${summaryLabel}"?`,
       confirmText: "Ya, Catat Setoran",
       variant: "add",
     });
     if (!confirmed) return;
 
     try {
-      await addDoc(collection(db, "setoran_logs"), {
-        date: setDate,
-        material: resolvedMaterial,
-        juz: setJuz,
-        surah: setSurah.trim(),
-        ayatStart: startNum,
-        ayatEnd: endNum,
-        type: setType,
-        mentor: setMentor.trim() || "Mandiri",
-        grade: setGrade,
-        notes: setNotes.trim(),
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
+      const batch = writeBatch(db);
+      const baseTime = Date.now();
+      let murojaahUpdatedCount = 0;
+      let ziyadahMergedCount = 0;
+      let ziyadahCreatedCount = 0;
+
+      segmentsToSave.forEach((seg, idx) => {
+        const orderOffset = segmentsToSave.length - idx;
+        const setoranRef = doc(collection(db, "setoran_logs"));
+        const materialStr = `${seg.surah.name} (${seg.juz}, ${seg.ayatRangeText})`;
+
+        batch.set(setoranRef, {
+          date: setDate,
+          material: materialStr,
+          juz: seg.juz,
+          surah: seg.surah.name,
+          ayatStart: seg.startAyat,
+          ayatEnd: seg.endAyat,
+          type: setType,
+          mentor: setMentor.trim() || "Mandiri",
+          grade: setGrade,
+          notes: setNotes.trim(),
+          createdAt: baseTime + orderOffset,
+          updatedAt: baseTime + orderOffset,
+        });
+
+        const existingHafalan = findMatchingHafalanItem(seg.juz, seg.surah.name);
+
+        if (setType === "murojaah" && existingHafalan) {
+          murojaahUpdatedCount += 1;
+          batch.update(doc(db, "hafalan_items", existingHafalan.id), {
+            murojaahCount: (Number(existingHafalan.murojaahCount) || 0) + 1,
+            lastReviewedDate: setDate || todayKey,
+            updatedAt: baseTime + orderOffset,
+          });
+        } else if (setType === "ziyadah") {
+          if (existingHafalan) {
+            ziyadahMergedCount += 1;
+            const existingRange = parseAyatRange(
+              existingHafalan.ayatRange,
+              1,
+              seg.surah.totalAyat,
+            );
+            const mergedStart = Math.min(existingRange.start, seg.startAyat);
+            const mergedEnd = Math.max(existingRange.end, seg.endAyat);
+            batch.update(doc(db, "hafalan_items", existingHafalan.id), {
+              ayatRange: formatAyatRangeText(mergedStart, mergedEnd),
+              updatedAt: baseTime + orderOffset,
+            });
+          } else {
+            ziyadahCreatedCount += 1;
+            const newHafRef = doc(collection(db, "hafalan_items"));
+            batch.set(newHafRef, {
+              title: seg.surah.name,
+              juz: seg.juz,
+              ayatRange: seg.ayatRangeText,
+              status: "proses",
+              notes: "",
+              murojaahCount: 0,
+              lastReviewedDate: null,
+              createdAt: baseTime + orderOffset,
+              updatedAt: baseTime + orderOffset,
+            });
+          }
+        }
       });
 
-      if (setType === "murojaah" && existingHafalan) {
-        await updateDoc(doc(db, "hafalan_items", existingHafalan.id), {
-          murojaahCount: (Number(existingHafalan.murojaahCount) || 0) + 1,
-          lastReviewedDate: setDate || todayKey,
-          updatedAt: Date.now(),
-        });
+      await batch.commit();
+
+      if (setType === "murojaah" && murojaahUpdatedCount > 0) {
         notifySuccess(
-          `Setoran murojaah "${resolvedMaterial}" dicatat & hitungan murojaah bertambah +1!`,
+          `Setoran murojaah dicatat & ${murojaahUpdatedCount} surah di Daftar Hafalan bertambah +1x murojaah!`,
           "Setoran & Murojaah Tercatat 🔄",
         );
       } else if (setType === "ziyadah") {
-        if (existingHafalan) {
-          const existingRange = parseAyatRange(
-            existingHafalan.ayatRange,
-            1,
-            maxAyatForSetoranSurah,
-          );
-          const mergedStart = Math.min(existingRange.start, startNum);
-          const mergedEnd = Math.max(existingRange.end, endNum);
-          const mergedRangeText = formatAyatRangeText(mergedStart, mergedEnd);
-          await updateDoc(doc(db, "hafalan_items", existingHafalan.id), {
-            ayatRange: mergedRangeText,
-            updatedAt: Date.now(),
-          });
-          notifySuccess(
-            `Setoran ziyadah dicatat & Daftar Hafalan "${setSurah}" diperbarui menjadi ${mergedRangeText}!`,
-            "Ziyadah & Hafalan Diperbarui 📖",
-          );
-        } else {
-          await addDoc(collection(db, "hafalan_items"), {
-            title: setSurah.trim(),
-            juz: setJuz,
-            ayatRange: formattedRange,
-            status: "proses",
-            notes: "",
-            murojaahCount: 0,
-            lastReviewedDate: null,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          });
-          notifySuccess(
-            `Setoran ziyadah dicatat & "${setSurah}" ditambahkan ke Daftar Hafalan!`,
-            "Ziyadah Tercatat 📖",
-          );
-        }
+        notifySuccess(
+          `Setoran ziyadah "${summaryLabel}" dicatat (${ziyadahCreatedCount} baru, ${ziyadahMergedCount} diperbarui di Daftar Hafalan)!`,
+          "Ziyadah Tercatat 📖",
+        );
       } else {
         notifySuccess(
-          `Setoran "${resolvedMaterial}" berhasil dicatat!`,
+          `Setoran "${summaryLabel}" berhasil dicatat!`,
           "Setoran Tercatat 🎙️",
         );
       }
@@ -1390,17 +1947,141 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
   const handleDeleteSetoran = async (log) => {
     const confirmed = await askConfirm({
       title: "Hapus Catatan Setoran?",
-      message: `Hapus riwayat setoran "${log.material}"?`,
+      message: `Hapus riwayat setoran "${log.material}"? Data di Daftar Hafalan juga akan disesuaikan.`,
       confirmText: "Ya, Hapus",
       variant: "danger",
     });
     if (!confirmed) return;
 
     try {
-      await deleteDoc(doc(db, "setoran_logs", log.id));
-      notifyDelete("Catatan setoran telah dihapus.", "Setoran Dihapus 🗑️");
+      const batch = writeBatch(db);
+      batch.delete(doc(db, "setoran_logs", log.id));
+
+      let resolvedJuz = log.juz || "";
+      if (!resolvedJuz) {
+        const juzMatch = String(log.material || "").match(/Juz\s*(\d+)/i);
+        resolvedJuz = juzMatch ? `Juz ${parseJuzNumber(juzMatch[1])}` : "Juz 30";
+      }
+      const rawSurahGuess =
+        log.surah ||
+        String(log.material || "")
+          .split("(")[0]
+          .replace(/Ayat\s*\d+.*$/i, "")
+          .trim();
+      const matchedSurah = getSurahByName(rawSurahGuess);
+      const surahName = matchedSurah?.name || rawSurahGuess;
+      const existingHafalan = findMatchingHafalanItem(resolvedJuz, surahName);
+
+      if (existingHafalan) {
+        const targetJuzNum = parseJuzNumber(resolvedJuz);
+        const targetSurahKey = normalizeSurahName(surahName);
+
+        if (log.type === "murojaah") {
+          const nextCount = Math.max(0, (Number(existingHafalan.murojaahCount) || 0) - 1);
+          const remainingMurojaah = setoranLogs.filter((s) => {
+            if (s.id === log.id || s.type !== "murojaah") return false;
+            const sSurah =
+              s.surah ||
+              String(s.material || "")
+                .split("(")[0]
+                .replace(/Ayat\s*\d+.*$/i, "")
+                .trim();
+            const sJuz =
+              s.juz ||
+              (String(s.material || "").match(/Juz\s*(\d+)/i)?.[0] || "Juz 30");
+            return (
+              parseJuzNumber(sJuz) === targetJuzNum &&
+              normalizeSurahName(sSurah) === targetSurahKey
+            );
+          });
+          const latestReviewDate =
+            remainingMurojaah.length > 0
+              ? remainingMurojaah[0].date || null
+              : nextCount > 0
+                ? existingHafalan.lastReviewedDate || null
+                : null;
+
+          batch.update(doc(db, "hafalan_items", existingHafalan.id), {
+            murojaahCount: nextCount,
+            lastReviewedDate: latestReviewDate,
+            updatedAt: Date.now(),
+          });
+        } else if (log.type === "ziyadah") {
+          const totalAyat = matchedSurah?.totalAyat || 286;
+          const logRange =
+            log.ayatStart && log.ayatEnd
+              ? { start: Number(log.ayatStart), end: Number(log.ayatEnd) }
+              : parseAyatRange(log.material, 1, totalAyat);
+          const existingRange = parseAyatRange(existingHafalan.ayatRange, 1, totalAyat);
+
+          const remainingZiyadah = setoranLogs.filter((s) => {
+            if (s.id === log.id || s.type !== "ziyadah") return false;
+            const sSurah =
+              s.surah ||
+              String(s.material || "")
+                .split("(")[0]
+                .replace(/Ayat\s*\d+.*$/i, "")
+                .trim();
+            const sJuz =
+              s.juz ||
+              (String(s.material || "").match(/Juz\s*(\d+)/i)?.[0] || "Juz 30");
+            return (
+              parseJuzNumber(sJuz) === targetJuzNum &&
+              normalizeSurahName(sSurah) === targetSurahKey
+            );
+          });
+
+          if (existingRange.start < logRange.start && existingRange.end <= logRange.end) {
+            let maxRemainingEnd = logRange.start - 1;
+            remainingZiyadah.forEach((s) => {
+              const r =
+                s.ayatStart && s.ayatEnd
+                  ? { start: Number(s.ayatStart), end: Number(s.ayatEnd) }
+                  : parseAyatRange(s.material, 1, totalAyat);
+              if (r.end > maxRemainingEnd) maxRemainingEnd = r.end;
+            });
+            const nextEnd = Math.max(existingRange.start, Math.min(existingRange.end, maxRemainingEnd));
+            batch.update(doc(db, "hafalan_items", existingHafalan.id), {
+              ayatRange: formatAyatRangeText(existingRange.start, nextEnd),
+              updatedAt: Date.now(),
+            });
+          } else if (existingRange.start >= logRange.start && existingRange.end > logRange.end) {
+            const nextStart = Math.min(existingRange.end, logRange.end + 1);
+            batch.update(doc(db, "hafalan_items", existingHafalan.id), {
+              ayatRange: formatAyatRangeText(nextStart, existingRange.end),
+              updatedAt: Date.now(),
+            });
+          } else if (existingRange.start >= logRange.start && existingRange.end <= logRange.end) {
+            if (remainingZiyadah.length > 0) {
+              let minS = totalAyat;
+              let maxE = 1;
+              remainingZiyadah.forEach((s) => {
+                const r =
+                  s.ayatStart && s.ayatEnd
+                    ? { start: Number(s.ayatStart), end: Number(s.ayatEnd) }
+                    : parseAyatRange(s.material, 1, totalAyat);
+                if (r.start < minS) minS = r.start;
+                if (r.end > maxE) maxE = r.end;
+              });
+              batch.update(doc(db, "hafalan_items", existingHafalan.id), {
+                ayatRange: formatAyatRangeText(minS, maxE),
+                updatedAt: Date.now(),
+              });
+            } else {
+              batch.delete(doc(db, "hafalan_items", existingHafalan.id));
+            }
+          }
+        }
+      }
+
+      await batch.commit();
+      notifyDelete(
+        "Catatan setoran dihapus & Daftar Hafalan telah disesuaikan.",
+        "Setoran Dihapus 🗑️",
+      );
     } catch (err) {
       console.error("Gagal menghapus setoran:", err);
+      notifyError("Gagal menghapus catatan setoran.");
     }
   };
 
@@ -2052,7 +2733,7 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
               <button
                 type="button"
                 className="clay-btn-primary"
-                onClick={() => openCreateSetoran(null, "ziyadah")}
+                onClick={() => openCreateSetoran(null, "murojaah")}
               >
                 + Setoran Baru
               </button>
@@ -2540,6 +3221,27 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
             <form className="clay-modal-form" onSubmit={handleSaveSetoran}>
               <div className="clay-form-row-2">
                 <div className="clay-form-group">
+                  <label className="clay-form-label">Tanggal Setoran</label>
+                  <input
+                    type="date"
+                    className="clay-form-input"
+                    value={setDate}
+                    onChange={(e) => setSetDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="clay-form-group">
+                  <label className="clay-form-label">Jenis Setoran</label>
+                  <ClaySelect
+                    value={setType}
+                    onChange={handleSetTypeChange}
+                    options={SETORAN_TYPES}
+                  />
+                </div>
+              </div>
+
+              <div className="clay-form-row-2">
+                <div className="clay-form-group">
                   <label className="clay-form-label">Juz</label>
                   <ClaySelect
                     value={setJuz}
@@ -2554,8 +3256,19 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
                     value={setSurah}
                     onChange={handleSetSurahChange}
                     options={setoranSurahDropdownOptions}
-                    placeholder="-- Pilih Surah --"
+                    placeholder={
+                      setType === "ziyadah" && setoranSurahDropdownOptions.length === 0
+                        ? "Semua surah di Juz ini sudah hafal"
+                        : setType === "murojaah" && setoranSurahDropdownOptions.length === 0
+                          ? "Belum ada hafalan di Juz ini (pilih Ziyadah)"
+                          : "-- Pilih Surah --"
+                    }
                     searchPlaceholder="Cari nama surah..."
+                    disabled={
+                      (setType === "ziyadah" || setType === "murojaah") &&
+                      !editingSetoranId &&
+                      setoranSurahDropdownOptions.length === 0
+                    }
                   />
                 </div>
               </div>
@@ -2565,8 +3278,8 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
                   <label className="clay-form-label">Ayat Awal</label>
                   <input
                     type="number"
-                    min={1}
-                    max={maxAyatForSetoranSurah}
+                    min={minAyatForSetoranStart}
+                    max={maxAyatForSetoranStart}
                     className="clay-form-input"
                     value={setAyatStart}
                     onChange={(e) => setSetAyatStart(e.target.value)}
@@ -2577,8 +3290,8 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
                   <label className="clay-form-label">Ayat Akhir</label>
                   <input
                     type="number"
-                    min={1}
-                    max={maxAyatForSetoranSurah}
+                    min={minAyatForSetoranStart}
+                    max={maxAyatForSetoranStart}
                     className="clay-form-input"
                     value={setAyatEnd}
                     onChange={(e) => setSetAyatEnd(e.target.value)}
@@ -2591,43 +3304,135 @@ export default function WorshipPage({ isPeriodTodayHint = false }) {
                 <p className="ibadah-surah-ayat-hint">
                   📖 QS. {selectedSetoranSurahInfo.name} memiliki{" "}
                   <strong>{selectedSetoranSurahInfo.totalAyat} ayat</strong>
-                  {selectedSetoranSurahInfo.juzStartAyat &&
-                    selectedSetoranSurahInfo.juzEndAyat &&
-                    (selectedSetoranSurahInfo.juzStartAyat !== 1 ||
-                      selectedSetoranSurahInfo.juzEndAyat !==
-                        selectedSetoranSurahInfo.totalAyat) && (
+                  {setType === "ziyadah" &&
+                    !editingSetoranId &&
+                    startSurahZiyadahBounds.existing &&
+                    !startSurahZiyadahBounds.isCompleted && (
                       <>
                         {" "}
-                        • Bagian di {setJuz}:{" "}
-                        <strong>
-                          Ayat {selectedSetoranSurahInfo.juzStartAyat}–
-                          {selectedSetoranSurahInfo.juzEndAyat}
-                        </strong>
+                        • Sudah hafal {startSurahZiyadahBounds.existing.ayatRange}, lanjutan
+                        mulai <strong>Ayat {startSurahZiyadahBounds.minStart}</strong>
                       </>
                     )}
                 </p>
               )}
 
-              <div className="clay-form-row-2">
+              {!editingSetoranId && (
                 <div className="clay-form-group">
-                  <label className="clay-form-label">Tanggal Setoran</label>
-                  <input
-                    type="date"
-                    className="clay-form-input"
-                    value={setDate}
-                    onChange={(e) => setSetDate(e.target.value)}
-                    required
-                  />
+                  <label className="todo-edit-done-toggle">
+                    <input
+                      type="checkbox"
+                      className="clay-checkbox"
+                      checked={Boolean(isMultiSurahSetoran)}
+                      onChange={(e) => handleToggleMultiSurah(e.target.checked)}
+                    />
+                    <span>Setor lebih dari 1 surah (lintas surah)</span>
+                  </label>
                 </div>
-                <div className="clay-form-group">
-                  <label className="clay-form-label">Jenis Setoran</label>
-                  <ClaySelect
-                    value={setType}
-                    onChange={(val) => setSetType(val)}
-                    options={SETORAN_TYPES}
-                  />
-                </div>
-              </div>
+              )}
+
+              {isMultiSurahSetoran && !editingSetoranId && (
+                <>
+                  <div className="clay-form-row-2">
+                    <div className="clay-form-group">
+                      <label className="clay-form-label">Juz (Surah Tambahan)</label>
+                      <ClaySelect
+                        value={setExtraJuz}
+                        onChange={handleSetExtraJuzChange}
+                        options={JUZ_OPTIONS}
+                        searchPlaceholder="Cari Juz..."
+                      />
+                    </div>
+                    <div className="clay-form-group">
+                      <label className="clay-form-label">Nama Surah (Tambahan)</label>
+                      <ClaySelect
+                        value={setExtraSurah}
+                        onChange={handleSetExtraSurahChange}
+                        options={extraSetoranSurahDropdownOptions}
+                        placeholder={
+                          setType === "ziyadah" &&
+                          extraSetoranSurahDropdownOptions.length === 0
+                            ? "Semua surah di Juz ini sudah hafal"
+                            : setType === "murojaah" &&
+                                extraSetoranSurahDropdownOptions.length === 0
+                              ? "Belum ada hafalan di Juz ini (pilih Ziyadah)"
+                              : "-- Pilih Surah --"
+                        }
+                        searchPlaceholder="Cari nama surah..."
+                        disabled={
+                          (setType === "ziyadah" || setType === "murojaah") &&
+                          extraSetoranSurahDropdownOptions.length === 0
+                        }
+                      />
+                    </div>
+                  </div>
+
+                  <div className="clay-form-row-2">
+                    <div className="clay-form-group">
+                      <label className="clay-form-label">Ayat Awal (Tambahan)</label>
+                      <input
+                        type="number"
+                        min={minAyatForExtraSetoran}
+                        max={maxAyatForExtraSetoran}
+                        className="clay-form-input"
+                        value={setExtraAyatStart}
+                        onChange={(e) => setSetExtraAyatStart(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="clay-form-group">
+                      <label className="clay-form-label">Ayat Akhir (Tambahan)</label>
+                      <input
+                        type="number"
+                        min={minAyatForExtraSetoran}
+                        max={maxAyatForExtraSetoran}
+                        className="clay-form-input"
+                        value={setExtraAyatEnd}
+                        onChange={(e) => setSetExtraAyatEnd(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  {selectedExtraSetoranSurahInfo && (
+                    <p className="ibadah-surah-ayat-hint">
+                      📖 QS. {selectedExtraSetoranSurahInfo.name} memiliki{" "}
+                      <strong>{selectedExtraSetoranSurahInfo.totalAyat} ayat</strong>
+                      {setType === "ziyadah" &&
+                        extraSurahZiyadahBounds.existing &&
+                        !extraSurahZiyadahBounds.isCompleted && (
+                          <>
+                            {" "}
+                            • Sudah hafal {extraSurahZiyadahBounds.existing.ayatRange},
+                            lanjutan mulai{" "}
+                            <strong>Ayat {extraSurahZiyadahBounds.minStart}</strong>
+                          </>
+                        )}
+                    </p>
+                  )}
+
+                  {combinedMultiSetoranList.length > 0 && (
+                    <div className="ibadah-bulk-juz-preview">
+                      <div className="ibadah-bulk-juz-preview-head">
+                        <span>
+                          Daftar Surah yang Akan Disetor ({combinedMultiSetoranList.length})
+                        </span>
+                      </div>
+                      <div className="ibadah-bulk-juz-pills">
+                        {combinedMultiSetoranList.map((seg) => (
+                          <span
+                            key={`${seg.juz}_${seg.surah.number}`}
+                            className="ibadah-bulk-surah-chip"
+                          >
+                            {seg.surah.number}. {seg.surah.name} ({seg.juz},{" "}
+                            {seg.ayatRangeText})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
 
               <div className="clay-form-row-2">
                 <div className="clay-form-group">

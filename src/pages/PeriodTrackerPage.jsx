@@ -10,7 +10,11 @@ import {
   doc,
 } from "firebase/firestore";
 import { askConfirm } from "../utils/confirmDialog";
-import { formatIndoDate } from "../utils/dateFormatter";
+import {
+  formatIndoDate,
+  formatIndoDateCompact,
+  formatIndoDateRangeCompact,
+} from "../utils/dateFormatter";
 import { formatDateKey, getTodayDateKey } from "../utils/dateUtils";
 import {
   notifySuccess,
@@ -760,13 +764,18 @@ export default function PeriodTrackerPage() {
         <div
           className="clay-stat-card pink-theme interactive-clay"
           onClick={() => setActiveTab("analisis")}
+          title={
+            analytics.nextPeriodStart
+              ? `Prediksi: ${formatIndoDate(analytics.nextPeriodStart)}`
+              : undefined
+          }
         >
           <div className="clay-icon-box">🩸</div>
           <div className="clay-stat-meta">
             <span className="clay-stat-label">Prediksi Haid Berikut</span>
-            <span className="clay-stat-value" style={{ fontSize: "17px" }}>
+            <span className="clay-stat-value" style={{ fontSize: "18px" }}>
               {analytics.nextPeriodStart
-                ? formatIndoDate(analytics.nextPeriodStart)
+                ? formatIndoDateCompact(analytics.nextPeriodStart)
                 : "Belum Ada"}
             </span>
             <span className="clay-stat-sub">
@@ -774,7 +783,7 @@ export default function PeriodTrackerPage() {
                 ? analytics.nextPeriodEarliest &&
                   analytics.nextPeriodLatest &&
                   analytics.nextPeriodEarliest !== analytics.nextPeriodLatest
-                  ? `Rentang: ${formatIndoDate(analytics.nextPeriodEarliest)} – ${formatIndoDate(analytics.nextPeriodLatest)}`
+                  ? `Rentang: ${formatIndoDateRangeCompact(analytics.nextPeriodEarliest, analytics.nextPeriodLatest)}`
                   : `Keteraturan: ${analytics.regularity}`
                 : "Tambahkan min. 1 periode"}
             </span>
@@ -816,18 +825,23 @@ export default function PeriodTrackerPage() {
         <div
           className="clay-stat-card green-theme interactive-clay"
           onClick={() => setActiveTab("kalender")}
+          title={
+            analytics.ovulationDate
+              ? `Ovulasi: ${formatIndoDate(analytics.ovulationDate)} (${analytics.ovulationSource})`
+              : undefined
+          }
         >
           <div className="clay-icon-box">✨</div>
           <div className="clay-stat-meta">
-            <span className="clay-stat-label">Perkiraan Masa Subur</span>
-            <span className="clay-stat-value" style={{ fontSize: "15px" }}>
+            <span className="clay-stat-label">Perkiraan Ovulasi & Subur</span>
+            <span className="clay-stat-value" style={{ fontSize: "18px" }}>
               {analytics.ovulationDate
-                ? `Ovulasi: ${formatIndoDate(analytics.ovulationDate)}`
+                ? formatIndoDateCompact(analytics.ovulationDate)
                 : "Menunggu Data"}
             </span>
             <span className="clay-stat-sub">
               {analytics.fertileStart
-                ? `${formatIndoDate(analytics.fertileStart)} – ${formatIndoDate(analytics.fertileEnd)} • ${analytics.ovulationSource}`
+                ? `Subur: ${formatIndoDateRangeCompact(analytics.fertileStart, analytics.fertileEnd)}`
                 : "Jendela subur otomatis dihitung"}
             </span>
           </div>
